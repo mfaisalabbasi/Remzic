@@ -60,9 +60,8 @@ const getConfiguredWebUrl = (): string | undefined => {
   } catch {}
 
   if (typeof __DEV__ !== 'undefined' && __DEV__) {
-    return Platform.OS === 'android'
-      ? 'http://10.0.2.2:3000'
-      : 'http://localhost:3000';
+    // Fallback to local network IP for Android Emulator development
+    return 'http://localhost:3000';
   }
 
   return undefined;
@@ -71,12 +70,6 @@ const getConfiguredWebUrl = (): string | undefined => {
 const getNextJsHost = (): string => {
   const configured = getConfiguredWebUrl();
   if (configured) return configured;
-
-  if (typeof __DEV__ !== 'undefined' && __DEV__) {
-    return Platform.OS === 'android'
-      ? 'http://10.0.2.2:3000'
-      : 'http://localhost:3000';
-  }
 
   throw new Error('Remzik Web signing URL is not configured for production.');
 };
@@ -450,7 +443,7 @@ export const InvestmentFlowScreen = ({
 
     investmentIdRef.current = intent.investmentId;
 
-    // 🚀 Fetch FRESH RS256 Privy Custom Token and synced fallback wallet on EVERY invocation
+    // Fetch FRESH RS256 Privy Custom Token and synced fallback wallet on EVERY invocation
     setSafeStatus('Authenticating secure enclave session...');
     let customToken: string | null = null;
     let fallbackWallet: string | null = null;

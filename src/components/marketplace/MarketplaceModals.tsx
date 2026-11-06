@@ -27,6 +27,7 @@ interface MarketplaceModalsProps {
   onCloseRoutingModal: () => void;
   onConfirmOnChain: () => void;
   onConfirmOffChain: () => void;
+  onCancelIntent?: () => Promise<void> | void; // 🛡️ Supports async rollback
 
   isModalVisible: boolean;
   onCloseListModal: () => void;
@@ -46,6 +47,7 @@ export const MarketplaceModals = ({
   onCloseRoutingModal,
   onConfirmOnChain,
   onConfirmOffChain,
+  onCancelIntent,
 
   isModalVisible,
   onCloseListModal,
@@ -65,6 +67,12 @@ export const MarketplaceModals = ({
       visible={Boolean(orderToExecute)}
       animationType="fade"
       transparent={true}
+      onRequestClose={async () => {
+        if (onCancelIntent) {
+          await onCancelIntent();
+        }
+        onCloseRoutingModal();
+      }}
     >
       <View style={styles.routingOverlay}>
         <View style={styles.routingPanel}>
@@ -108,7 +116,12 @@ export const MarketplaceModals = ({
 
             <TouchableOpacity
               style={styles.routingCancelBtn}
-              onPress={onCloseRoutingModal}
+              onPress={async () => {
+                if (onCancelIntent) {
+                  await onCancelIntent();
+                }
+                onCloseRoutingModal();
+              }}
             >
               <Text style={styles.routingCancelText}>
                 Cancel / Return to Order Book

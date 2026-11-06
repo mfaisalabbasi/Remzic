@@ -1,9 +1,13 @@
 // src/services/api.ts
 import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
 
 // Use 'http://10.0.2.2:4000/api' for Android Emulator or 'http://localhost:4000/api' for iOS Simulator
-const API_BASE_URL = 'http://localhost:4000/api';
+const API_BASE_URL =
+  Platform.OS === 'android'
+    ? 'http://10.0.2.2:4000/api'
+    : 'http://localhost:4000/api';
 
 export const apiClient = axios.create({
   baseURL: API_BASE_URL,

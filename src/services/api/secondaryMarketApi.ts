@@ -152,4 +152,11 @@ export const secondaryMarketApi = {
     });
     return response.data;
   },
+
+  cancelTradeIntent: async (tradeId: string) => {
+    const res = await apiClient.post(
+      `/secondary-market/trade/${tradeId}/cancel-intent`,
+    );
+    return res.data;
+  },
 };

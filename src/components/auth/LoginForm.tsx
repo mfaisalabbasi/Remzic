@@ -8,8 +8,11 @@ import {
   Modal,
   Alert,
   ActivityIndicator,
-  Platform,
 } from 'react-native';
+import {
+  requestPasswordReset,
+  resetPasswordWithToken,
+} from '../../services/api/auth';
 
 interface LoginFormProps {
   email: string;
@@ -36,11 +39,6 @@ export const LoginForm: React.FC<LoginFormProps> = ({
   const [step, setStep] = useState<'REQUEST' | 'RESET'>('REQUEST');
   const [isResetLoading, setIsResetLoading] = useState(false);
 
-  const API_HOST =
-    Platform.OS === 'android'
-      ? 'http://10.0.2.2:4000/api'
-      : 'http://127.0.0.1:4000/api';
-
   // Open Modal with pre-filled login email if present
   const handleOpenForgotPassword = () => {
     if (email) {
@@ -52,7 +50,7 @@ export const LoginForm: React.FC<LoginFormProps> = ({
     setIsForgotPasswordVisible(true);
   };
 
-  // Step 1: Request OTP / Reset Link
+  // Step 1: Request OTP / Reset Link via centralized integration
   const handleRequestOtp = async () => {
     if (!resetEmail || !resetEmail.includes('@')) {
       Alert.alert('Validation Error', 'Please enter a valid email address.');
@@ -61,20 +59,7 @@ export const LoginForm: React.FC<LoginFormProps> = ({
 
     try {
       setIsResetLoading(true);
-      console.log('🔑 [ForgotPassword] Requesting OTP for:', resetEmail);
-
-      const response = await fetch(`${API_HOST}/users/forgot-password`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: resetEmail.trim().toLowerCase() }),
-      });
-
-      const data = await response.json();
-      console.log('🔑 [ForgotPassword] Response:', data);
-
-      if (!response.ok) {
-        throw new Error(data.message || 'Failed to send reset code.');
-      }
+      await requestPasswordReset(resetEmail.trim().toLowerCase());
 
       Alert.alert(
         'Code Sent',
@@ -82,14 +67,14 @@ export const LoginForm: React.FC<LoginFormProps> = ({
       );
       setStep('RESET');
     } catch (error: any) {
-      console.error('❌ [ForgotPassword] Error:', error);
-      Alert.alert('Error', error.message || 'Something went wrong.');
+      const serverMessage = error?.response?.data?.message || error?.message;
+      Alert.alert('Error', serverMessage || 'Something went wrong.');
     } finally {
       setIsResetLoading(false);
     }
   };
 
-  // Step 2: Confirm OTP & Set New Password
+  // Step 2: Confirm OTP & Set New Password via centralized integration
   const handleResetPassword = async () => {
     if (!otpCode || otpCode.length < 4) {
       Alert.alert(
@@ -108,24 +93,11 @@ export const LoginForm: React.FC<LoginFormProps> = ({
 
     try {
       setIsResetLoading(true);
-      console.log('🔑 [ForgotPassword] Submitting reset for:', resetEmail);
-
-      const response = await fetch(`${API_HOST}/users/reset-password`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email: resetEmail.trim().toLowerCase(),
-          token: otpCode.trim(),
-          newPassword,
-        }),
+      await resetPasswordWithToken({
+        email: resetEmail.trim().toLowerCase(),
+        token: otpCode.trim(),
+        newPassword,
       });
-
-      const data = await response.json();
-      console.log('🔑 [ForgotPassword] Reset response:', data);
-
-      if (!response.ok) {
-        throw new Error(data.message || 'Failed to reset password.');
-      }
 
       Alert.alert('Success', 'Your password has been reset successfully.');
       setIsForgotPasswordVisible(false);
@@ -133,8 +105,8 @@ export const LoginForm: React.FC<LoginFormProps> = ({
       setEmail(resetEmail.trim().toLowerCase());
       setPassword(newPassword);
     } catch (error: any) {
-      console.error('❌ [ForgotPassword] Reset Error:', error);
-      Alert.alert('Error', error.message || 'Something went wrong.');
+      const serverMessage = error?.response?.data?.message || error?.message;
+      Alert.alert('Error', serverMessage || 'Something went wrong.');
     } finally {
       setIsResetLoading(false);
     }

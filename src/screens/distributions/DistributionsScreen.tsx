@@ -78,7 +78,7 @@ export const DistributionsScreen = ({ navigation }: { navigation: any }) => {
       : 'http://localhost:4000/api';
   const WEB_APP_BASE_URL =
     Platform.OS === 'android'
-      ? 'http://10.0.2.2:3000'
+      ? 'http://localhost:3000'
       : 'http://localhost:3000';
 
   const fetchDistributionsData = async () => {

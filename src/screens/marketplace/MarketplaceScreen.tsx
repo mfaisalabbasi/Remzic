@@ -272,7 +272,6 @@ export const MarketplaceScreen = ({ navigation }: { navigation: any }) => {
       const encoded = encodeURIComponent(JSON.stringify(payload));
       const walletParam = await getWalletParam();
 
-      // 🚀 FIXED ENCLAVE SIGN ROUTE TO /auth/sign
       const signUrl =
         `${CONFIG.FRONTEND_URL}/auth/sign` +
         `?listingId=${encodeURIComponent(listingId)}` +
@@ -298,6 +297,8 @@ export const MarketplaceScreen = ({ navigation }: { navigation: any }) => {
     const listing = orderToExecute;
     setOrderToExecute(null);
 
+    let createdTradeId: string | null = null;
+
     try {
       setLoading(true);
       const intentData = await secondaryMarketApi.createTradeIntent({
@@ -305,7 +306,8 @@ export const MarketplaceScreen = ({ navigation }: { navigation: any }) => {
         settlementMode: 'ON_CHAIN',
       });
 
-      setActiveTradeId(intentData.tradeId);
+      createdTradeId = intentData.tradeId;
+      setActiveTradeId(createdTradeId);
 
       const totalPrice =
         Number(listing.unitsForSale || listing.quantity) *
@@ -344,7 +346,6 @@ export const MarketplaceScreen = ({ navigation }: { navigation: any }) => {
       const encoded = encodeURIComponent(JSON.stringify(payload));
       const walletParam = await getWalletParam();
 
-      // 🚀 FIXED ENCLAVE SIGN ROUTE TO /auth/sign
       const signUrl =
         `${CONFIG.FRONTEND_URL}/auth/sign` +
         `?tradeId=${encodeURIComponent(intentData.tradeId)}` +
@@ -358,6 +359,14 @@ export const MarketplaceScreen = ({ navigation }: { navigation: any }) => {
 
       setWebViewUrl(signUrl);
     } catch (err: any) {
+      if (createdTradeId) {
+        try {
+          await handleRollbackIntent(createdTradeId);
+        } catch (rollbackErr) {
+          console.warn('Rollback failed:', rollbackErr);
+        }
+        setActiveTradeId(null);
+      }
       Alert.alert('Execution Error', err.message);
     } finally {
       setLoading(false);
@@ -377,10 +386,14 @@ export const MarketplaceScreen = ({ navigation }: { navigation: any }) => {
       setMarketTab('Trades');
       await fetchMarketData();
     } catch (err: any) {
-      Alert.alert(
-        'Escrow Error',
-        err.message || 'Failed to execute escrow trade',
-      );
+      // 🛡️ Extracts exact NestJS BadRequestException message (e.g. price band violations)
+      const exactErrorMessage =
+        err?.response?.data?.message ||
+        err?.data?.message ||
+        err?.message ||
+        'Failed to execute escrow trade';
+
+      Alert.alert('Escrow Error', exactErrorMessage);
     } finally {
       setLoading(false);
     }
@@ -416,7 +429,6 @@ export const MarketplaceScreen = ({ navigation }: { navigation: any }) => {
             const encoded = encodeURIComponent(JSON.stringify(payload));
             const walletParam = await getWalletParam();
 
-            // 🚀 FIXED ENCLAVE SIGN ROUTE TO /auth/sign
             const signUrl =
               `${CONFIG.FRONTEND_URL}/auth/sign` +
               `?listingId=${encodeURIComponent(listingId)}` +
@@ -471,18 +483,70 @@ export const MarketplaceScreen = ({ navigation }: { navigation: any }) => {
 
         setActiveListingId(null);
         await fetchMarketData();
-      } else if (data.type?.includes('FAILED')) {
+      } else if (
+        data.type?.includes('FAILED') ||
+        data.type === 'TRADE_CANCELLED' ||
+        data.type === 'WEBVIEW_CLOSED'
+      ) {
+        const tradeIdToRollback = activeTradeId;
         setWebViewUrl(null);
+        setActiveTradeId(null);
+
+        if (tradeIdToRollback) {
+          try {
+            await handleRollbackIntent(tradeIdToRollback);
+          } catch (rollbackErr) {
+            console.warn('Failed to rollback trade intent:', rollbackErr);
+          }
+        }
+
         Alert.alert(
-          'Transaction Failed',
+          'Transaction Cancelled',
           data.error || 'User cancelled or transaction reverted.',
         );
+        await fetchMarketData();
       }
     } catch (err: any) {
       setWebViewUrl(null);
+      if (activeTradeId) {
+        try {
+          await handleRollbackIntent(activeTradeId);
+        } catch {}
+        setActiveTradeId(null);
+      }
       Alert.alert('Sync Error', err.message);
+      await fetchMarketData();
     } finally {
       setLoading(false);
+    }
+  };
+
+  // 🛡️ Robust Rollback helper leveraging your established api service
+  const handleRollbackIntent = async (tradeId?: string) => {
+    if (!tradeId) return;
+    try {
+      if (typeof secondaryMarketApi.cancelTradeIntent === 'function') {
+        await secondaryMarketApi.cancelTradeIntent(tradeId);
+      } else {
+        await fetch(
+          `${CONFIG.FRONTEND_URL.replace(
+            /\/$/,
+            '',
+          )}/secondary-market/trade/${tradeId}/cancel-intent`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+          },
+        );
+      }
+      if (__DEV__) {
+        console.log(
+          `🛡️ [Marketplace] Rolled back trade intent ${tradeId} to ACTIVE.`,
+        );
+      }
+    } catch (err) {
+      console.warn('⚠️ [Marketplace] Failed to rollback trade intent:', err);
     }
   };
 
@@ -534,7 +598,13 @@ export const MarketplaceScreen = ({ navigation }: { navigation: any }) => {
 
       <MarketplaceModals
         orderToExecute={orderToExecute}
-        onCloseRoutingModal={() => setOrderToExecute(null)}
+        onCloseRoutingModal={() => {
+          if (activeTradeId) {
+            handleRollbackIntent(activeTradeId);
+            setActiveTradeId(null);
+          }
+          setOrderToExecute(null);
+        }}
         onConfirmOnChain={confirmOnChainExecution}
         onConfirmOffChain={confirmOffChainExecution}
         isModalVisible={isModalVisible}
@@ -548,12 +618,28 @@ export const MarketplaceScreen = ({ navigation }: { navigation: any }) => {
         setAskPricePerUnit={setAskPricePerUnit}
         submittingListing={submittingListing}
         onCreateListing={handleCreateListing}
+        onCancelIntent={async () => {
+          if (activeTradeId) {
+            await handleRollbackIntent(activeTradeId);
+            setActiveTradeId(null);
+          }
+          setOrderToExecute(null);
+          await fetchMarketData();
+        }}
       />
 
       <MarketplaceWebViewModal
         webViewUrl={webViewUrl}
         topInset={insets.top}
-        onClose={() => setWebViewUrl(null)}
+        onClose={async () => {
+          const tradeIdToRollback = activeTradeId;
+          setWebViewUrl(null);
+          setActiveTradeId(null);
+          if (tradeIdToRollback) {
+            await handleRollbackIntent(tradeIdToRollback);
+          }
+          await fetchMarketData();
+        }}
         onMessage={handleWebViewMessage}
       />
     </View>
