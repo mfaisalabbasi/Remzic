@@ -92,159 +92,184 @@ export const DistributionReceiptModal = ({
   onClose,
   onCopyHash,
   onOpenWebViewClaim,
-}: DistributionReceiptModalProps) => (
-  <Modal
-    animationType="slide"
-    transparent={true}
-    visible={visible}
-    onRequestClose={onClose}
-  >
-    <View style={styles.modalOverlay}>
-      <View style={styles.modalContainer}>
-        <View style={styles.modalHandleBar} />
-        <View style={styles.modalHeaderRow}>
-          <Text style={styles.modalTitle}>Smart Contract Receipt</Text>
-          <TouchableOpacity
-            style={styles.modalCloseButton}
-            onPress={onClose}
-            activeOpacity={0.7}
-          >
-            <CloseIcon size={16} color="#F0FDF4" />
-          </TouchableOpacity>
-        </View>
+}: DistributionReceiptModalProps) => {
+  const trancheLabel =
+    selectedItem?.trancheName ||
+    selectedItem?.product?.productName ||
+    selectedItem?.product?.offeringStructure ||
+    null;
 
-        {selectedItem && (
-          <ScrollView
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={styles.modalScrollBody}
-          >
-            <View style={styles.receiptHeroCard}>
-              <View style={styles.receiptHeroIconCircle}>
-                <BuildingIcon size={26} color="#34D399" />
-              </View>
-              <Text style={styles.receiptAssetTitle}>{selectedItem.title}</Text>
-              <Text style={styles.receiptLocation}>
-                {selectedItem.location}
-              </Text>
-              <Text style={styles.receiptAmountDisplay}>
-                ${selectedItem.amount.toFixed(2)}
-              </Text>
-              <View style={styles.receiptStatusPill}>
-                <Text style={styles.receiptStatusPillText}>
-                  Verified Execution
-                </Text>
-              </View>
-            </View>
+  return (
+    <Modal
+      animationType="slide"
+      transparent={true}
+      visible={visible}
+      onRequestClose={onClose}
+    >
+      <View style={styles.modalOverlay}>
+        <View style={styles.modalContainer}>
+          <View style={styles.modalHandleBar} />
+          <View style={styles.modalHeaderRow}>
+            <Text style={styles.modalTitle}>Smart Contract Receipt</Text>
+            <TouchableOpacity
+              style={styles.modalCloseButton}
+              onPress={onClose}
+              activeOpacity={0.7}
+            >
+              <CloseIcon size={16} color="#F0FDF4" />
+            </TouchableOpacity>
+          </View>
 
-            <View style={styles.ledgerInfoCard}>
-              <View style={styles.ledgerRow}>
-                <Text style={styles.ledgerKey}>Asset Class</Text>
-                <Text style={styles.ledgerVal}>{selectedItem.assetType}</Text>
-              </View>
-              <View style={styles.ledgerDivider} />
-              <View style={styles.ledgerRow}>
-                <Text style={styles.ledgerKey}>Distribution Cycle</Text>
-                <Text style={styles.ledgerVal}>{selectedItem.date}</Text>
-              </View>
-              <View style={styles.ledgerDivider} />
-              <View style={styles.ledgerRow}>
-                <Text style={styles.ledgerKey}>Token Standard</Text>
-                <Text style={styles.ledgerVal}>
-                  {selectedItem.tokenStandard}
+          {selectedItem && (
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={styles.modalScrollBody}
+            >
+              <View style={styles.receiptHeroCard}>
+                <View style={styles.receiptHeroIconCircle}>
+                  <BuildingIcon size={26} color="#34D399" />
+                </View>
+                <Text style={styles.receiptAssetTitle}>
+                  {selectedItem.title}
                 </Text>
-              </View>
-              <View style={styles.ledgerDivider} />
-              <View style={styles.ledgerRow}>
-                <Text style={styles.ledgerKey}>Yield Rate</Text>
-                <Text style={[styles.ledgerVal, { color: '#34D399' }]}>
-                  {selectedItem.yieldRate}
+                <Text style={styles.receiptLocation}>
+                  {selectedItem.location}
+                  {trancheLabel ? ` • ${trancheLabel}` : ''}
                 </Text>
+                <Text style={styles.receiptAmountDisplay}>
+                  ${selectedItem.amount.toFixed(2)}
+                </Text>
+                <View style={styles.receiptStatusPill}>
+                  <Text style={styles.receiptStatusPillText}>
+                    Verified Execution
+                  </Text>
+                </View>
               </View>
-              {selectedItem.contractAddress && (
-                <>
-                  <View style={styles.ledgerDivider} />
-                  <View style={styles.ledgerRow}>
-                    <Text style={styles.ledgerKey}>Contract Address</Text>
-                    <Text
-                      style={[styles.ledgerVal, { fontSize: 10.5 }]}
-                      numberOfLines={1}
-                      ellipsizeMode="middle"
-                    >
-                      {selectedItem.contractAddress}
-                    </Text>
-                  </View>
-                </>
-              )}
-              {selectedItem.txHash && (
-                <>
-                  <View style={styles.ledgerDivider} />
-                  <View style={styles.ledgerColumn}>
-                    <Text style={styles.ledgerKey}>
-                      On-Chain Transaction Hash
-                    </Text>
-                    <TouchableOpacity
-                      style={styles.hashContainer}
-                      onPress={() => onCopyHash(selectedItem.txHash)}
-                      activeOpacity={0.8}
-                    >
+
+              <View style={styles.ledgerInfoCard}>
+                {trancheLabel ? (
+                  <>
+                    <View style={styles.ledgerRow}>
+                      <Text style={styles.ledgerKey}>Investment Tranche</Text>
+                      <Text style={[styles.ledgerVal, { color: '#34D399' }]}>
+                        {trancheLabel}
+                      </Text>
+                    </View>
+                    <View style={styles.ledgerDivider} />
+                  </>
+                ) : null}
+                <View style={styles.ledgerRow}>
+                  <Text style={styles.ledgerKey}>Asset Class</Text>
+                  <Text style={styles.ledgerVal}>{selectedItem.assetType}</Text>
+                </View>
+                <View style={styles.ledgerDivider} />
+                <View style={styles.ledgerRow}>
+                  <Text style={styles.ledgerKey}>Distribution Cycle</Text>
+                  <Text style={styles.ledgerVal}>{selectedItem.date}</Text>
+                </View>
+                <View style={styles.ledgerDivider} />
+                <View style={styles.ledgerRow}>
+                  <Text style={styles.ledgerKey}>Token Standard</Text>
+                  <Text style={styles.ledgerVal}>
+                    {selectedItem.tokenStandard}
+                  </Text>
+                </View>
+                <View style={styles.ledgerDivider} />
+                <View style={styles.ledgerRow}>
+                  <Text style={styles.ledgerKey}>Yield Rate</Text>
+                  <Text style={[styles.ledgerVal, { color: '#34D399' }]}>
+                    {selectedItem.yieldRate}
+                  </Text>
+                </View>
+                {selectedItem.contractAddress && (
+                  <>
+                    <View style={styles.ledgerDivider} />
+                    <View style={styles.ledgerRow}>
+                      <Text style={styles.ledgerKey}>Contract Address</Text>
                       <Text
-                        style={styles.hashText}
+                        style={[styles.ledgerVal, { fontSize: 10.5 }]}
                         numberOfLines={1}
                         ellipsizeMode="middle"
                       >
-                        {selectedItem.txHash}
+                        {selectedItem.contractAddress}
                       </Text>
-                      {copied ? (
-                        <CheckCircleIcon size={14} color="#34D399" />
-                      ) : (
-                        <CopyIcon size={14} color="#34D399" />
-                      )}
-                    </TouchableOpacity>
-                  </View>
-                </>
-              )}
-            </View>
+                    </View>
+                  </>
+                )}
+                {selectedItem.txHash && (
+                  <>
+                    <View style={styles.ledgerDivider} />
+                    <View style={styles.ledgerColumn}>
+                      <Text style={styles.ledgerKey}>
+                        On-Chain Transaction Hash
+                      </Text>
+                      <TouchableOpacity
+                        style={styles.hashContainer}
+                        onPress={() => onCopyHash(selectedItem.txHash)}
+                        activeOpacity={0.8}
+                      >
+                        <Text
+                          style={styles.hashText}
+                          numberOfLines={1}
+                          ellipsizeMode="middle"
+                        >
+                          {selectedItem.txHash}
+                        </Text>
+                        {copied ? (
+                          <CheckCircleIcon size={14} color="#34D399" />
+                        ) : (
+                          <CopyIcon size={14} color="#34D399" />
+                        )}
+                      </TouchableOpacity>
+                    </View>
+                  </>
+                )}
+              </View>
 
-            {selectedItem.distributionMode === 'ON_CHAIN' &&
-              selectedItem.status !== 'Paid' && (
-                <TouchableOpacity
-                  style={[
-                    styles.modalDoneButton,
-                    {
-                      backgroundColor: '#34D399',
-                      marginBottom: 12,
-                      borderColor: '#34D399',
-                    },
-                  ]}
-                  onPress={() => onOpenWebViewClaim(selectedItem)}
-                  disabled={isCheckingClaim}
-                  activeOpacity={0.85}
-                >
-                  {isCheckingClaim ? (
-                    <ActivityIndicator color="#080C0A" size="small" />
-                  ) : (
-                    <Text
-                      style={[styles.modalDoneButtonText, { color: '#080C0A' }]}
-                    >
-                      Sign & Claim via Web Portal 🔗
-                    </Text>
-                  )}
-                </TouchableOpacity>
-              )}
+              {selectedItem.distributionMode === 'ON_CHAIN' &&
+                selectedItem.status !== 'Paid' && (
+                  <TouchableOpacity
+                    style={[
+                      styles.modalDoneButton,
+                      {
+                        backgroundColor: '#34D399',
+                        marginBottom: 12,
+                        borderColor: '#34D399',
+                      },
+                    ]}
+                    onPress={() => onOpenWebViewClaim(selectedItem)}
+                    disabled={isCheckingClaim}
+                    activeOpacity={0.85}
+                  >
+                    {isCheckingClaim ? (
+                      <ActivityIndicator color="#080C0A" size="small" />
+                    ) : (
+                      <Text
+                        style={[
+                          styles.modalDoneButtonText,
+                          { color: '#080C0A' },
+                        ]}
+                      >
+                        Sign & Claim via Web Portal 🔗
+                      </Text>
+                    )}
+                  </TouchableOpacity>
+                )}
 
-            <TouchableOpacity
-              style={styles.modalDoneButton}
-              onPress={onClose}
-              activeOpacity={0.85}
-            >
-              <Text style={styles.modalDoneButtonText}>Close Receipt</Text>
-            </TouchableOpacity>
-          </ScrollView>
-        )}
+              <TouchableOpacity
+                style={styles.modalDoneButton}
+                onPress={onClose}
+                activeOpacity={0.85}
+              >
+                <Text style={styles.modalDoneButtonText}>Close Receipt</Text>
+              </TouchableOpacity>
+            </ScrollView>
+          )}
+        </View>
       </View>
-    </View>
-  </Modal>
-);
+    </Modal>
+  );
+};
 
 const styles = StyleSheet.create({
   modalOverlay: {

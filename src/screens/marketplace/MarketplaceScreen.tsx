@@ -1,6 +1,13 @@
 // src/screens/marketplace/MarketplaceScreen.tsx
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, StyleSheet, ScrollView, StatusBar, Alert } from 'react-native';
+import {
+  View,
+  StyleSheet,
+  ScrollView,
+  StatusBar,
+  Alert,
+  Platform,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ethers } from 'ethers';
@@ -23,6 +30,31 @@ const categories = ['All', 'Residential', 'Commercial', 'Land'];
 
 const isValidEvmAddress = (address?: string | null): boolean =>
   Boolean(address && /^0x[a-fA-F0-9]{40}$/.test(address.trim()));
+
+const resolveProductId = (record: any): string | null =>
+  record?.productId ??
+  record?.selectedProductId ??
+  record?.product?.id ??
+  record?.activeProduct?.id ??
+  record?.listing?.productId ??
+  null;
+
+const resolveTrancheLabel = (record: any): string | null =>
+  record?.trancheName ??
+  record?.product?.productName ??
+  record?.product?.offeringStructure ??
+  record?.activeProduct?.productName ??
+  record?.listing?.trancheName ??
+  null;
+
+const resolveTrancheTokenAddress = (record: any): string | undefined =>
+  record?.product?.tokenAddress ??
+  record?.activeProduct?.tokenAddress ??
+  record?.tokenAddress ??
+  record?.listing?.product?.tokenAddress ??
+  record?.listing?.tokenAddress ??
+  record?.asset?.tokenAddress ??
+  undefined;
 
 export const MarketplaceScreen = ({ navigation }: { navigation: any }) => {
   const insets = useSafeAreaInsets();
@@ -51,6 +83,12 @@ export const MarketplaceScreen = ({ navigation }: { navigation: any }) => {
   const [activeTradeId, setActiveTradeId] = useState<string | null>(null);
   const [activeListingId, setActiveListingId] = useState<string | null>(null);
 
+  const apiBaseUrl =
+    CONFIG?.API_URL ||
+    (Platform.OS === 'android'
+      ? 'http://10.0.2.2:4000/api'
+      : 'http://localhost:4000/api');
+
   const fetchMarketData = useCallback(async () => {
     try {
       setLoading(true);
@@ -61,9 +99,9 @@ export const MarketplaceScreen = ({ navigation }: { navigation: any }) => {
         secondaryMarketApi.getMe(),
       ]);
 
-      setListings(listingsData);
-      setPositions(posData);
-      setActiveTrades(tradesData);
+      setListings(Array.isArray(listingsData) ? listingsData : []);
+      setPositions(Array.isArray(posData) ? posData : []);
+      setActiveTrades(Array.isArray(tradesData) ? tradesData : []);
       if (userData) {
         setCurrentUserId(userData.id || userData.user?.id || null);
       }
@@ -81,11 +119,14 @@ export const MarketplaceScreen = ({ navigation }: { navigation: any }) => {
   const filteredListings = listings.filter(item => {
     const title = item.asset?.title || item.assetTitle || item.title || '';
     const location = item.asset?.location || item.location || '';
+    const trancheLabel = resolveTrancheLabel(item) || '';
     const matchesCategory =
       selectedCategory === 'All' || item.asset?.type === selectedCategory;
+    const query = searchQuery.toLowerCase();
     const matchesSearch =
-      title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      location.toLowerCase().includes(searchQuery.toLowerCase());
+      title.toLowerCase().includes(query) ||
+      location.toLowerCase().includes(query) ||
+      trancheLabel.toLowerCase().includes(query);
     return matchesCategory && matchesSearch;
   });
 
@@ -214,22 +255,25 @@ export const MarketplaceScreen = ({ navigation }: { navigation: any }) => {
 
     setSubmittingListing(true);
     try {
+      const productId = resolveProductId(selectedAssetToSell);
       const prepData = await secondaryMarketApi.prepareListing({
         assetId: selectedAssetToSell.assetId || selectedAssetToSell.id,
+        ...(productId ? { productId } : {}),
         unitsForSale: Number(unitsToSell),
         pricePerUnit: Number(askPricePerUnit),
       });
 
       const listingId = prepData.listingId;
+      const resolvedProductId = prepData.productId || productId || null;
       setActiveListingId(listingId);
 
       const marketplaceAddress = CONFIG.MARKETPLACE_ADDRESS;
       const assetTokenAddress =
-        selectedAssetToSell.tokenAddress ||
-        selectedAssetToSell.asset?.tokenAddress;
+        prepData.tokenAddress ||
+        resolveTrancheTokenAddress(selectedAssetToSell);
 
       if (!isValidEvmAddress(assetTokenAddress)) {
-        throw new Error('Invalid asset token contract address.');
+        throw new Error('Invalid tranche token contract address.');
       }
 
       const unitsToSellBigInt = BigInt(unitsToSell);
@@ -267,14 +311,19 @@ export const MarketplaceScreen = ({ navigation }: { navigation: any }) => {
         expectedStablecoinAddress: assetTokenAddress,
         expectedStablecoinAmount: unitsToSellBigInt.toString(),
         expectedVaultAddress: marketplaceAddress,
+        ...(resolvedProductId ? { productId: resolvedProductId } : {}),
       };
 
       const encoded = encodeURIComponent(JSON.stringify(payload));
       const walletParam = await getWalletParam();
+      const productParam = resolvedProductId
+        ? `&productId=${encodeURIComponent(String(resolvedProductId))}`
+        : '';
 
       const signUrl =
         `${CONFIG.FRONTEND_URL}/auth/sign` +
         `?listingId=${encodeURIComponent(listingId)}` +
+        productParam +
         `&payload=${encoded}` +
         walletParam +
         `&autoAuth=true`;
@@ -301,12 +350,16 @@ export const MarketplaceScreen = ({ navigation }: { navigation: any }) => {
 
     try {
       setLoading(true);
+      const listingProductId = resolveProductId(listing);
       const intentData = await secondaryMarketApi.createTradeIntent({
         listingId: listing.id,
+        ...(listingProductId ? { productId: listingProductId } : {}),
         settlementMode: 'ON_CHAIN',
       });
 
       createdTradeId = intentData.tradeId;
+      const resolvedProductId =
+        intentData.productId || listingProductId || null;
       setActiveTradeId(createdTradeId);
 
       const totalPrice =
@@ -341,14 +394,19 @@ export const MarketplaceScreen = ({ navigation }: { navigation: any }) => {
         expectedStablecoinAddress: stablecoinAddress,
         expectedStablecoinAmount: totalPriceWei,
         expectedVaultAddress: marketplaceAddress,
+        ...(resolvedProductId ? { productId: resolvedProductId } : {}),
       };
 
       const encoded = encodeURIComponent(JSON.stringify(payload));
       const walletParam = await getWalletParam();
+      const productParam = resolvedProductId
+        ? `&productId=${encodeURIComponent(String(resolvedProductId))}`
+        : '';
 
       const signUrl =
         `${CONFIG.FRONTEND_URL}/auth/sign` +
         `?tradeId=${encodeURIComponent(intentData.tradeId)}` +
+        productParam +
         `&payload=${encoded}` +
         walletParam +
         `&autoAuth=true`;
@@ -375,18 +433,22 @@ export const MarketplaceScreen = ({ navigation }: { navigation: any }) => {
 
   const confirmOffChainExecution = async () => {
     if (!orderToExecute) return;
-    const listingId = orderToExecute.id;
+    const listing = orderToExecute;
+    const listingId = listing.id;
+    const listingProductId = resolveProductId(listing);
     setOrderToExecute(null);
 
     try {
       setLoading(true);
-      await secondaryMarketApi.executeOffChainTrade(listingId);
+      await secondaryMarketApi.executeOffChainTrade(
+        listingId,
+        listingProductId ? { productId: listingProductId } : undefined,
+      );
 
       Alert.alert('Success', 'Intent created! Funds locked in Remzik Escrow.');
       setMarketTab('Trades');
       await fetchMarketData();
     } catch (err: any) {
-      // 🛡️ Extracts exact NestJS BadRequestException message (e.g. price band violations)
       const exactErrorMessage =
         err?.response?.data?.message ||
         err?.data?.message ||
@@ -400,6 +462,11 @@ export const MarketplaceScreen = ({ navigation }: { navigation: any }) => {
   };
 
   const handleCancelListing = async (listingId: string) => {
+    const targetListing = listings.find(l => l.id === listingId);
+    const listingProductId = targetListing
+      ? resolveProductId(targetListing)
+      : null;
+
     Alert.alert('Confirm', 'Retract this listing from the blockchain?', [
       { text: 'No', style: 'cancel' },
       {
@@ -424,14 +491,19 @@ export const MarketplaceScreen = ({ navigation }: { navigation: any }) => {
                 data: txData,
                 chainId: Number(CONFIG.TARGET_CHAIN_ID || 31337),
               },
+              ...(listingProductId ? { productId: listingProductId } : {}),
             };
 
             const encoded = encodeURIComponent(JSON.stringify(payload));
             const walletParam = await getWalletParam();
+            const productParam = listingProductId
+              ? `&productId=${encodeURIComponent(String(listingProductId))}`
+              : '';
 
             const signUrl =
               `${CONFIG.FRONTEND_URL}/auth/sign` +
               `?listingId=${encodeURIComponent(listingId)}` +
+              productParam +
               `&cancel=true` +
               `&payload=${encoded}` +
               walletParam +
@@ -521,7 +593,6 @@ export const MarketplaceScreen = ({ navigation }: { navigation: any }) => {
     }
   };
 
-  // 🛡️ Robust Rollback helper leveraging your established api service
   const handleRollbackIntent = async (tradeId?: string) => {
     if (!tradeId) return;
     try {
@@ -529,7 +600,7 @@ export const MarketplaceScreen = ({ navigation }: { navigation: any }) => {
         await secondaryMarketApi.cancelTradeIntent(tradeId);
       } else {
         await fetch(
-          `${CONFIG.FRONTEND_URL.replace(
+          `${apiBaseUrl.replace(
             /\/$/,
             '',
           )}/secondary-market/trade/${tradeId}/cancel-intent`,

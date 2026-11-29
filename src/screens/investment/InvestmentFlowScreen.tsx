@@ -3,7 +3,6 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert as RNAlert,
-  Platform,
   ScrollView,
   StatusBar,
   StyleSheet,
@@ -13,7 +12,6 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Colors } from '../../theme/colors';
 import { investmentApi } from '../../services/api/investmentApi';
 import { walletApi } from '../../services/api/walletApi';
 
@@ -26,9 +24,22 @@ import { InvestmentSigningModal } from '../../components/investment/InvestmentSi
 type FlowState = 'IDLE' | 'SUBMITTING' | 'PROCESSING' | 'CONFIRMED' | 'FAILED';
 type SettlementMode = 'OFF_CHAIN' | 'ON_CHAIN';
 
+interface InvestmentProductTranche {
+  id?: string;
+  productName?: string;
+  offeringStructure?: string;
+  unitPrice?: number | string;
+  expectedYield?: number | string;
+  tokenSupply?: number | string;
+}
+
 interface InvestmentProperty {
   id?: string;
   assetId?: string;
+  productId?: string | null;
+  selectedProductId?: string | null;
+  trancheName?: string | null;
+  activeProduct?: InvestmentProductTranche | null;
   title?: string;
   unitPrice?: number | string;
   tokenPrice?: number | string;
@@ -41,6 +52,7 @@ interface InvestmentProperty {
 
 interface InvestmentRouteParams {
   property?: InvestmentProperty;
+  productId?: string | null;
   tokenCount?: number;
 }
 
@@ -60,7 +72,6 @@ const getConfiguredWebUrl = (): string | undefined => {
   } catch {}
 
   if (typeof __DEV__ !== 'undefined' && __DEV__) {
-    // Fallback to local network IP for Android Emulator development
     return 'http://localhost:3000';
   }
 
@@ -179,9 +190,24 @@ export const InvestmentFlowScreen = ({
 
   const rawProperty = route?.params?.property || {};
   const assetId = rawProperty.id || rawProperty.assetId;
+  const productId =
+    route?.params?.productId ??
+    rawProperty.productId ??
+    rawProperty.selectedProductId ??
+    rawProperty.activeProduct?.id ??
+    null;
+  const trancheName =
+    rawProperty.trancheName ||
+    rawProperty.activeProduct?.productName ||
+    rawProperty.activeProduct?.offeringStructure ||
+    null;
   const tokenCount = route?.params?.tokenCount;
 
-  const unitPriceRaw = rawProperty.unitPrice ?? rawProperty.tokenPrice ?? 10;
+  const unitPriceRaw =
+    rawProperty.activeProduct?.unitPrice ??
+    rawProperty.unitPrice ??
+    rawProperty.tokenPrice ??
+    10;
   const parsedUnitPrice = Number(unitPriceRaw);
   const validUnitPrice =
     Number.isFinite(parsedUnitPrice) && parsedUnitPrice > 0
@@ -189,6 +215,7 @@ export const InvestmentFlowScreen = ({
       : 10;
 
   const yieldRaw =
+    rawProperty.activeProduct?.expectedYield ??
     rawProperty.expectedYield ??
     rawProperty.yield ??
     rawProperty.yieldRate ??
@@ -203,6 +230,8 @@ export const InvestmentFlowScreen = ({
 
   const property = {
     title: rawProperty.title || 'Jeddah Tower',
+    productId,
+    trancheName,
     unitPrice: validUnitPrice,
     minInvestment: validUnitPrice,
     yieldRate: validYieldRate,
@@ -228,7 +257,10 @@ export const InvestmentFlowScreen = ({
   const estimatedYieldAnnual = (numericAmount * property.yieldRate).toFixed(2);
 
   const rawAvailable =
-    rawProperty.availableShares ?? rawProperty.tokenSupply ?? 1000;
+    rawProperty.activeProduct?.tokenSupply ??
+    rawProperty.availableShares ??
+    rawProperty.tokenSupply ??
+    1000;
   const parsedAvailable = Number(rawAvailable);
   const totalUnitsAvailable = Number.isFinite(parsedAvailable)
     ? parsedAvailable.toLocaleString()
@@ -390,6 +422,7 @@ export const InvestmentFlowScreen = ({
 
     const request = {
       assetId: assetId || '',
+      ...(productId ? { productId } : {}),
       amount: numericAmount,
       settlementMode: 'ON_CHAIN' as const,
     };
@@ -443,7 +476,6 @@ export const InvestmentFlowScreen = ({
 
     investmentIdRef.current = intent.investmentId;
 
-    // Fetch FRESH RS256 Privy Custom Token and synced fallback wallet on EVERY invocation
     setSafeStatus('Authenticating secure enclave session...');
     let customToken: string | null = null;
     let fallbackWallet: string | null = null;
@@ -456,12 +488,15 @@ export const InvestmentFlowScreen = ({
       console.warn('⚠️ Failed to fetch fresh Privy custom token:', err);
     }
 
+    const resolvedIntentProductId = intent.productId || productId || null;
+
     const payloadData = {
       approvalPayload: intent.approvalPayload || null,
       txPayload: intent.txPayload,
       expectedStablecoinAddress: intent.expectedStablecoinAddress,
       expectedStablecoinAmount: intent.expectedStablecoinAmount,
       expectedVaultAddress: intent.txPayload.to,
+      productId: resolvedIntentProductId,
     };
 
     const payload = encodeURIComponent(JSON.stringify(payloadData));
@@ -472,6 +507,12 @@ export const InvestmentFlowScreen = ({
     let targetUrl = `${getNextJsHost()}/auth/sign?payload=${payload}&investmentId=${encodeURIComponent(
       intent.investmentId,
     )}&autoAuth=true`;
+
+    if (resolvedIntentProductId) {
+      targetUrl += `&productId=${encodeURIComponent(
+        String(resolvedIntentProductId),
+      )}`;
+    }
 
     if (expectedWallet) {
       targetUrl += `&walletAddress=${encodeURIComponent(expectedWallet)}`;
@@ -499,6 +540,7 @@ export const InvestmentFlowScreen = ({
     startWebViewTimeout();
   }, [
     assetId,
+    productId,
     numericAmount,
     setSafeFlowState,
     setSafeStatus,
@@ -510,6 +552,7 @@ export const InvestmentFlowScreen = ({
 
     const result = (await investmentApi.createInvestment({
       assetId: assetId || '',
+      ...(productId ? { productId } : {}),
       amount: numericAmount,
       settlementMode: 'OFF_CHAIN' as const,
     })) as any;
@@ -539,6 +582,7 @@ export const InvestmentFlowScreen = ({
     await pollInvestmentStatus(investmentId);
   }, [
     assetId,
+    productId,
     numericAmount,
     pollInvestmentStatus,
     setSafeFlowState,

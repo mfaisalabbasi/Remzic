@@ -100,11 +100,28 @@ export const useHomeData = (user: any) => {
   const availableBalance =
     walletData?.availableBalance ?? walletData?.balance ?? 0;
 
-  const unitPrice = Number((featuredAsset as any)?.unitPrice ?? 10);
-  const tokenSupply = Number((featuredAsset as any)?.tokenSupply ?? 1000);
+  const products: any[] = Array.isArray((featuredAsset as any)?.products)
+    ? (featuredAsset as any).products
+    : [];
+  const activeProduct =
+    products.find(
+      p =>
+        String(p?.offeringStatus || '').toUpperCase() === 'ACTIVE' ||
+        Boolean(p?.tokenAddress),
+    ) ||
+    products[0] ||
+    null;
+
+  const unitPrice = Number(
+    activeProduct?.unitPrice ?? (featuredAsset as any)?.unitPrice ?? 10,
+  );
+  const tokenSupply = Number(
+    activeProduct?.tokenSupply ?? (featuredAsset as any)?.tokenSupply ?? 1000,
+  );
 
   const fundingTarget = Number(
-    (featuredAsset as any)?.totalValue ||
+    activeProduct?.targetRaise ||
+      (featuredAsset as any)?.totalValue ||
       (featuredAsset as any)?.target ||
       (featuredAsset as any)?.funding?.target ||
       tokenSupply * unitPrice ||
@@ -112,7 +129,8 @@ export const useHomeData = (user: any) => {
   );
 
   const fundingRaised = Number(
-    (featuredAsset as any)?.funded ??
+    activeProduct?.funded ??
+      (featuredAsset as any)?.funded ??
       (featuredAsset as any)?.funding?.raised ??
       (featuredAsset as any)?.raised ??
       0,
@@ -133,6 +151,8 @@ export const useHomeData = (user: any) => {
     loading,
     walletData,
     featuredAsset,
+    activeProduct,
+    selectedProductId: activeProduct?.id ?? null,
     totalInvested,
     availableBalance,
     unitPrice,

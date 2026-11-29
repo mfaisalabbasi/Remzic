@@ -4,6 +4,16 @@ import { apiClient } from './client';
 export interface SecondaryListing {
   id: string;
   assetId: string;
+  productId?: string | null;
+  trancheName?: string | null;
+  product?: {
+    id: string;
+    productName?: string;
+    offeringStructure?: string;
+    tokenAddress?: string;
+    unitPrice?: number;
+    expectedYield?: number;
+  } | null;
   unitsForSale: number;
   pricePerUnit: number;
   sellerId: string;
@@ -18,20 +28,29 @@ export interface SecondaryListing {
 
 export interface PrepareListingDto {
   assetId: string;
+  productId?: string | null;
   unitsForSale: number;
   pricePerUnit: number;
 }
 
 export interface TradeIntentDto {
   listingId: string;
+  productId?: string | null;
   settlementMode: 'ON_CHAIN' | 'OFF_CHAIN';
 }
 
 export const secondaryMarketApi = {
   // 1. Fetch All Secondary Listings
-  getAllListings: async (): Promise<SecondaryListing[]> => {
+  getAllListings: async (params?: {
+    productId?: string | null;
+  }): Promise<SecondaryListing[]> => {
     try {
-      const response = await apiClient.get('/secondary-market/listings/all');
+      const query = params?.productId
+        ? `?productId=${encodeURIComponent(String(params.productId))}`
+        : '';
+      const response = await apiClient.get(
+        `/secondary-market/listings/all${query}`,
+      );
       const data = response.data;
       return Array.isArray(data) ? data : data?.listings || data?.data || [];
     } catch (error: any) {
@@ -91,14 +110,21 @@ export const secondaryMarketApi = {
   },
 
   confirmListing: async (
-    params: { listingId: string; txHash?: string } | string,
+    params:
+      | { listingId: string; txHash?: string; productId?: string | null }
+      | string,
   ) => {
     const listingId = typeof params === 'string' ? params : params.listingId;
     const txHash = typeof params === 'string' ? undefined : params.txHash;
+    const productId = typeof params === 'string' ? undefined : params.productId;
 
     const response = await apiClient.post(
       '/secondary-market/listings/confirm',
-      { listingId, txHash },
+      {
+        listingId,
+        txHash,
+        ...(productId ? { productId } : {}),
+      },
     );
     return response.data;
   },
@@ -119,20 +145,31 @@ export const secondaryMarketApi = {
     return response.data;
   },
 
-  executeOffChainTrade: async (listingId: string) => {
+  executeOffChainTrade: async (
+    listingId: string,
+    options?: { productId?: string | null },
+  ) => {
     const response = await apiClient.post(
       `/secondary-market/trade/execute/${listingId}`,
       {
         settlementMode: 'OFF_CHAIN',
+        ...(options?.productId ? { productId: options.productId } : {}),
       },
     );
     return response.data;
   },
 
-  submitTxHash: async (tradeId: string, txHash: string) => {
+  submitTxHash: async (
+    tradeId: string,
+    txHash: string,
+    options?: { productId?: string | null },
+  ) => {
     const response = await apiClient.post(
       `/secondary-market/trade/${tradeId}/submit-tx`,
-      { txHash },
+      {
+        txHash,
+        ...(options?.productId ? { productId: options.productId } : {}),
+      },
     );
     return response.data;
   },

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   View,
   Text,
@@ -21,16 +21,134 @@ interface FeaturedAssetCardProps {
   navigation: any;
 }
 
+function formatTrancheBadge(
+  assetTitle: string | undefined,
+  rawName: string | null | undefined,
+): string | null {
+  if (!rawName) return null;
+  const trimmed = String(rawName).trim();
+  if (!trimmed) return null;
+  if (!assetTitle) return trimmed;
+
+  const escaped = assetTitle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const cleaned = trimmed
+    .replace(new RegExp(`^${escaped}\\s*[—–-]\\s*`, 'i'), '')
+    .trim();
+  return cleaned || trimmed;
+}
+
 export const FeaturedAssetCard = ({
   loading,
   featuredAsset,
-  fundedPercentage,
-  unitPrice,
-  tokenSupply,
-  fundingTarget,
-  fundingRaised,
+  fundedPercentage: propFundedPercentage,
+  unitPrice: propUnitPrice,
+  tokenSupply: propTokenSupply,
+  fundingTarget: propFundingTarget,
+  fundingRaised: propFundingRaised,
   navigation,
 }: FeaturedAssetCardProps) => {
+  const resolved = useMemo(() => {
+    if (!featuredAsset) return null;
+
+    const rawAsset = featuredAsset as any;
+    const products: any[] = Array.isArray(rawAsset?.products)
+      ? rawAsset.products
+      : [];
+
+    const activeProduct =
+      products.find(
+        p =>
+          String(p?.offeringStatus || '').toUpperCase() === 'ACTIVE' ||
+          Boolean(p?.tokenAddress),
+      ) ||
+      products[0] ||
+      null;
+
+    const productId = activeProduct?.id ?? null;
+    const trancheLabel = formatTrancheBadge(
+      featuredAsset.title,
+      activeProduct?.productName || activeProduct?.offeringStructure,
+    );
+
+    const unitPrice = Number(
+      activeProduct?.unitPrice ??
+        propUnitPrice ??
+        featuredAsset.unitPrice ??
+        10,
+    );
+    const tokenSupply = Number(
+      activeProduct?.tokenSupply ??
+        propTokenSupply ??
+        featuredAsset.tokenSupply ??
+        1000,
+    );
+    const fundingTarget = Number(
+      activeProduct?.targetRaise ||
+        propFundingTarget ||
+        featuredAsset.totalValue ||
+        tokenSupply * unitPrice ||
+        10000,
+    );
+    const fundingRaised = Number(
+      activeProduct?.funded ??
+        propFundingRaised ??
+        rawAsset?.funded ??
+        rawAsset?.raised ??
+        0,
+    );
+
+    const fundedPercentage = activeProduct
+      ? Math.min(
+          Math.max(
+            Math.round(
+              fundingTarget > 0 ? (fundingRaised / fundingTarget) * 100 : 0,
+            ),
+            0,
+          ),
+          100,
+        )
+      : propFundedPercentage;
+
+    const expectedYield = Number(
+      activeProduct?.expectedYield ?? featuredAsset.expectedYield ?? 8.5,
+    );
+
+    const tokenAddress =
+      activeProduct?.tokenAddress ||
+      featuredAsset.tokenAddress ||
+      '0x71C...39a2';
+    const governanceAddress =
+      activeProduct?.governanceAddress ||
+      rawAsset?.governanceAddress ||
+      undefined;
+    const treasuryAddress =
+      activeProduct?.treasuryAddress ||
+      featuredAsset.treasuryAddress ||
+      '0x49B...12f8';
+
+    return {
+      productId,
+      products,
+      trancheLabel,
+      unitPrice,
+      tokenSupply,
+      fundingTarget,
+      fundingRaised,
+      fundedPercentage,
+      expectedYield,
+      tokenAddress,
+      governanceAddress,
+      treasuryAddress,
+    };
+  }, [
+    featuredAsset,
+    propFundedPercentage,
+    propUnitPrice,
+    propTokenSupply,
+    propFundingTarget,
+    propFundingRaised,
+  ]);
+
   if (loading && !featuredAsset) {
     return (
       <View
@@ -41,7 +159,7 @@ export const FeaturedAssetCard = ({
     );
   }
 
-  if (!featuredAsset) {
+  if (!featuredAsset || !resolved) {
     return (
       <View
         style={[styles.propertyCard, { padding: 24, alignItems: 'center' }]}
@@ -53,26 +171,40 @@ export const FeaturedAssetCard = ({
     );
   }
 
+  const {
+    productId,
+    products,
+    trancheLabel,
+    unitPrice,
+    tokenSupply,
+    fundingTarget,
+    fundingRaised,
+    fundedPercentage,
+    expectedYield,
+    tokenAddress,
+    governanceAddress,
+    treasuryAddress,
+  } = resolved;
+
+  const imageUri =
+    featuredAsset.galleryImages?.[0] ||
+    'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?q=80&w=800&auto=format&fit=crop';
+
+  const yieldVal = `${expectedYield}% expected yield`;
+  const minInv = unitPrice ? `$${unitPrice}` : '$100';
+  const assetType = trancheLabel || featuredAsset.status || 'Commercial';
+
   return (
     <TouchableOpacity
       style={styles.propertyCard}
       activeOpacity={0.92}
       onPress={() => {
-        const imageUri =
-          featuredAsset.galleryImages?.[0] ||
-          'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?q=80&w=800&auto=format&fit=crop';
-
-        const yieldVal = featuredAsset.expectedYield
-          ? `${featuredAsset.expectedYield}% expected yield`
-          : '8.5% expected yield';
-
-        const minInv = featuredAsset.unitPrice
-          ? `$${featuredAsset.unitPrice}`
-          : `$100`;
-        const assetType = featuredAsset.status || 'Commercial Real Estate';
-
         const propertyPayload = {
           id: featuredAsset.id,
+          productId,
+          selectedProductId: productId,
+          trancheName: trancheLabel,
+          products,
           title: featuredAsset.title,
           location: featuredAsset.location || 'Global Institutional District',
           type: assetType,
@@ -87,26 +219,23 @@ export const FeaturedAssetCard = ({
           unitPrice,
           totalValue: fundingTarget,
           fundedAmount: fundingRaised,
-          tokenAddress: featuredAsset.tokenAddress || '0x71C...39a2',
-          treasuryAddress: featuredAsset.treasuryAddress || '0x49B...12f8',
+          tokenAddress,
+          governanceAddress,
+          treasuryAddress,
           galleryImages: featuredAsset.galleryImages || [imageUri],
         };
 
         navigation.navigate('AssetDetails', {
           property: propertyPayload,
+          productId,
         });
       }}
     >
       <ImageBackground
-        source={{
-          uri:
-            featuredAsset.galleryImages?.[0] ||
-            'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?q=80&w=800&auto=format&fit=crop',
-        }}
+        source={{ uri: imageUri }}
         style={styles.propertyImageBackground}
         imageStyle={styles.propertyImageStyle}
       >
-        {/* Full coverage dark gradient overlay */}
         <View style={styles.imageDarkGradientOverlay} />
 
         <View style={styles.topBadgeRow}>
@@ -114,9 +243,7 @@ export const FeaturedAssetCard = ({
             <View style={styles.pulsingDot} />
             <Text style={styles.fundedText}>{fundedPercentage}% Funded</Text>
           </View>
-          <Text style={styles.propertyTypeTag}>
-            {featuredAsset.status || 'Commercial'}
-          </Text>
+          {/* <Text style={styles.propertyTypeTag}>{assetType}</Text> */}
         </View>
 
         <View style={styles.valuationPill}>
@@ -138,6 +265,7 @@ export const FeaturedAssetCard = ({
         </View>
         <Text style={styles.propertyLocation} numberOfLines={1}>
           📍 {featuredAsset.location || 'Global Financial Hub'}
+          {trancheLabel ? ` • ${trancheLabel}` : ''}
         </Text>
 
         <View style={styles.progressSection}>
@@ -160,15 +288,11 @@ export const FeaturedAssetCard = ({
         <View style={styles.propertyYieldRow}>
           <View>
             <Text style={styles.yieldLabel}>Projected Yield</Text>
-            <Text style={styles.yieldHighlight}>
-              {featuredAsset.expectedYield
-                ? `${featuredAsset.expectedYield}% expected yield`
-                : '8.5% expected yield'}
-            </Text>
+            <Text style={styles.yieldHighlight}>{yieldVal}</Text>
           </View>
           <View style={{ alignItems: 'flex-end' }}>
             <Text style={styles.yieldLabel}>Entry Threshold</Text>
-            <Text style={styles.minInvestment}>Min. ${unitPrice}</Text>
+            <Text style={styles.minInvestment}>Min. {minInv}</Text>
           </View>
         </View>
       </View>

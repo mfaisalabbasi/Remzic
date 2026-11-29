@@ -1,4 +1,4 @@
-// src/screens/HomeScreen.tsx (or wherever your HomeScreen is located)
+// src/screens/HomeScreen.tsx
 import React, { useEffect } from 'react';
 import {
   View,
@@ -29,7 +29,7 @@ export const HomeScreen = ({ navigation }: { navigation: any }) => {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
 
-  // 👇 Backup safety trigger on Home mount if user ID is active
+  // Backup safety trigger on Home mount if user ID is active
   useEffect(() => {
     const ensureFCMToken = async () => {
       const userId = user?.id || user?._id;
@@ -58,7 +58,7 @@ export const HomeScreen = ({ navigation }: { navigation: any }) => {
     };
 
     ensureFCMToken();
-  }, [user?.id]);
+  }, [user?.id, user?._id]);
 
   const {
     userName,
@@ -77,6 +77,7 @@ export const HomeScreen = ({ navigation }: { navigation: any }) => {
     fundedPercentage,
     onRefresh,
   } = useHomeData(user);
+
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <StatusBar barStyle="light-content" />

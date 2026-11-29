@@ -24,9 +24,11 @@ import { useAuth } from '../../navigation/AuthContext';
 
 type DistributionStatus = 'Upcoming' | 'Processing' | 'Paid' | 'Ready';
 
-interface DistributionItem {
+export interface DistributionItem {
   id: string;
   batchId?: string;
+  productId?: string | null;
+  trancheName?: string | null;
   title: string;
   location: string;
   date: string;
@@ -44,6 +46,22 @@ interface DistributionItem {
 
 const isValidEvmAddress = (address?: string | null): boolean =>
   Boolean(address && /^0x[a-fA-F0-9]{40}$/.test(address.trim()));
+
+const formatTrancheLabel = (
+  assetTitle: string | undefined,
+  rawTranche: string | null | undefined,
+): string | null => {
+  if (!rawTranche) return null;
+  const trimmed = String(rawTranche).trim();
+  if (!trimmed) return null;
+  if (!assetTitle) return trimmed;
+
+  const escaped = assetTitle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const cleaned = trimmed
+    .replace(new RegExp(`^${escaped}\\s*[—–-]\\s*`, 'i'), '')
+    .trim();
+  return cleaned || trimmed;
+};
 
 export const DistributionsScreen = ({ navigation }: { navigation: any }) => {
   const insets = useSafeAreaInsets();
@@ -76,12 +94,9 @@ export const DistributionsScreen = ({ navigation }: { navigation: any }) => {
     Platform.OS === 'android'
       ? 'http://10.0.2.2:4000/api'
       : 'http://localhost:4000/api';
-  const WEB_APP_BASE_URL =
-    Platform.OS === 'android'
-      ? 'http://localhost:3000'
-      : 'http://localhost:3000';
+  const WEB_APP_BASE_URL = 'http://localhost:3000';
 
-  const fetchDistributionsData = async () => {
+  const fetchDistributionsData = useCallback(async () => {
     try {
       setLoading(true);
       const res = await fetch(
@@ -96,35 +111,62 @@ export const DistributionsScreen = ({ navigation }: { navigation: any }) => {
       if (!res.ok) throw new Error('Failed to fetch distribution feeds');
       const data = await res.json();
 
-      const mappedItems: DistributionItem[] = (data || []).map((item: any) => ({
-        id: item.id,
-        batchId: item.batchId,
-        title: item.asset?.title || 'Tokenized RWA Asset',
-        location: item.asset?.location || 'Verified Location',
-        date: new Date(item.period || item.createdAt).toLocaleDateString(
-          'en-US',
-          {
-            month: 'short',
-            day: 'numeric',
-            year: 'numeric',
-          },
-        ),
-        rawDate: item.period || item.createdAt,
-        amount: Number(item.amount || 0),
-        currency: 'USD',
-        status:
-          item.status === 'PAID'
-            ? 'Paid'
-            : item.status === 'READY'
-            ? 'Ready'
-            : 'Upcoming',
-        distributionMode: item.distributionMode,
-        txHash: item.txHash,
-        tokenStandard: item.asset?.tokenStandard || 'ERC-3643 (RWA Token)',
-        yieldRate: item.asset?.yieldRate || '8.0% APY',
-        assetType: item.asset?.assetType || 'Prime Real Estate',
-        contractAddress: item.asset?.contractAddress || item.contractAddress,
-      }));
+      const mappedItems: DistributionItem[] = (
+        Array.isArray(data) ? data : []
+      ).map((item: any) => {
+        const product = item?.product || item?.batch?.product || null;
+        const assetTitle = item.asset?.title || 'Tokenized RWA Asset';
+        const productId =
+          item?.productId ?? product?.id ?? item?.batch?.productId ?? null;
+        const rawTranche =
+          item?.trancheName ||
+          product?.productName ||
+          product?.offeringStructure ||
+          item?.batch?.trancheName ||
+          null;
+        const trancheName = formatTrancheLabel(assetTitle, rawTranche);
+
+        const rawYield = product?.expectedYield ?? item?.expectedYield ?? null;
+        const yieldRate =
+          rawYield !== null && Number.isFinite(Number(rawYield))
+            ? `${Number(rawYield).toFixed(1)}% APY`
+            : item.asset?.yieldRate || '8.0% APY';
+
+        return {
+          id: item.id,
+          batchId: item.batchId,
+          productId,
+          trancheName,
+          title: assetTitle,
+          location: item.asset?.location || 'Verified Location',
+          date: new Date(item.period || item.createdAt).toLocaleDateString(
+            'en-US',
+            {
+              month: 'short',
+              day: 'numeric',
+              year: 'numeric',
+            },
+          ),
+          rawDate: item.period || item.createdAt,
+          amount: Number(item.amount || 0),
+          currency: 'USD',
+          status:
+            item.status === 'PAID'
+              ? 'Paid'
+              : item.status === 'READY'
+              ? 'Ready'
+              : 'Upcoming',
+          distributionMode: item.distributionMode,
+          txHash: item.txHash,
+          tokenStandard: item.asset?.tokenStandard || 'ERC-3643 (RWA Token)',
+          yieldRate,
+          assetType: item.asset?.assetType || 'Prime Real Estate',
+          contractAddress:
+            product?.tokenAddress ||
+            item.contractAddress ||
+            item.asset?.contractAddress,
+        };
+      });
 
       setDistributions(mappedItems);
     } catch (err) {
@@ -134,16 +176,16 @@ export const DistributionsScreen = ({ navigation }: { navigation: any }) => {
       setLoading(false);
       setRefreshing(false);
     }
-  };
+  }, [API_BASE_URL]);
 
   useEffect(() => {
     fetchDistributionsData();
-  }, []);
+  }, [fetchDistributionsData]);
 
   const onRefresh = useCallback(() => {
     setRefreshing(true);
     fetchDistributionsData();
-  }, []);
+  }, [fetchDistributionsData]);
 
   const totalDistributed = useMemo(() => {
     return distributions
@@ -245,9 +287,12 @@ export const DistributionsScreen = ({ navigation }: { navigation: any }) => {
     try {
       setIsCheckingClaim(true);
 
+      const productQuery = item.productId
+        ? `?productId=${encodeURIComponent(String(item.productId))}`
+        : '';
       const proofUrl = `${API_BASE_URL}/distributions/proof/${encodeURIComponent(
         item.batchId,
-      )}`;
+      )}${productQuery}`;
       const res = await fetch(proofUrl, {
         method: 'GET',
         headers: {
@@ -270,6 +315,8 @@ export const DistributionsScreen = ({ navigation }: { navigation: any }) => {
       }
 
       const proofPayload = await res.json();
+      const resolvedProductId =
+        proofPayload.productId || item.productId || null;
 
       const targetContractAddress =
         process.env.EXPO_PUBLIC_YIELD_NOTARY_ADDRESS ||
@@ -346,12 +393,21 @@ export const DistributionsScreen = ({ navigation }: { navigation: any }) => {
         chainId: 31337,
       };
 
-      const encodedPayload = encodeURIComponent(JSON.stringify({ txPayload }));
+      const encodedPayload = encodeURIComponent(
+        JSON.stringify({
+          txPayload,
+          ...(resolvedProductId ? { productId: resolvedProductId } : {}),
+        }),
+      );
       const walletParam = await getWalletParam();
+      const productParam = resolvedProductId
+        ? `&productId=${encodeURIComponent(String(resolvedProductId))}`
+        : '';
 
       const targetClaimUrl =
         `${WEB_APP_BASE_URL}/auth/sign` +
         `?batchId=${encodeURIComponent(item.batchId)}` +
+        productParam +
         `&payload=${encodedPayload}` +
         `&contractAddress=${encodeURIComponent(targetContractAddress)}` +
         walletParam +

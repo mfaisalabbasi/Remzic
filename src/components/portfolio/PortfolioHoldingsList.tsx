@@ -50,6 +50,24 @@ const ArrowUpRightIcon = ({ size = 16, color = PALETTE.textMain }) => (
   </Svg>
 );
 
+const getHoldingTranche = (item: any): string | null =>
+  item?.trancheName ||
+  item?.product?.productName ||
+  item?.product?.offeringStructure ||
+  null;
+
+const formatReturnLabel = (item: any): string => {
+  if (item?.status === 'PENDING') return 'Pending Sync';
+  if (typeof item?.returnRate === 'string' && item.returnRate.trim()) {
+    return item.returnRate;
+  }
+  const rateNum = Number(item?.expectedYield ?? item?.product?.expectedYield);
+  if (Number.isFinite(rateNum) && rateNum > 0) {
+    return `+${rateNum.toFixed(1)}% pa`;
+  }
+  return '+8.5% pa';
+};
+
 interface PortfolioHoldingsListProps {
   investments: any[];
   loading: boolean;
@@ -66,7 +84,7 @@ export const PortfolioHoldingsList = ({
   <>
     <View style={styles.sectionHeader}>
       <Text style={styles.sectionTitle}>Active Holdings</Text>
-      <Text style={styles.sectionCount}>{investments.length} Assets</Text>
+      <Text style={styles.sectionCount}>{investments.length} Positions</Text>
     </View>
 
     {loading ? (
@@ -89,51 +107,66 @@ export const PortfolioHoldingsList = ({
         </TouchableOpacity>
       </View>
     ) : (
-      investments.map(item => (
-        <TouchableOpacity
-          key={item.id || item._id}
-          style={styles.investmentCard}
-          onPress={() => onOpenHolding(item)}
-          activeOpacity={0.85}
-        >
-          <View style={styles.investmentThumbContainer}>
-            <BuildingIcon size={20} color={PALETTE.accent} />
-          </View>
-          <View style={styles.investmentInfo}>
-            <Text style={styles.investmentName} numberOfLines={1}>
-              {item.title || item.assetName || 'RWA Asset Position'}
-            </Text>
-            <Text style={styles.investmentSubtext}>
-              {item.shares || 'Tokens'} • {item.location || item.settlementMode}
-            </Text>
-          </View>
-          <View style={styles.investmentRightSection}>
-            <Text style={styles.investmentAmount}>
-              ${Number(item.amount || 0).toLocaleString()}
-            </Text>
-            <View
-              style={[
-                styles.returnBadge,
-                item.status === 'PENDING' && styles.pendingBadge,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.investmentReturnText,
-                  item.status === 'PENDING' && styles.pendingText,
-                ]}
-              >
-                {item.status === 'PENDING'
-                  ? 'Pending Sync'
-                  : item.returnRate || '+8.5% pa'}
+      investments.map((item, idx) => {
+        const tranche = getHoldingTranche(item);
+        const unitsLabel =
+          Number(item?.units) > 0
+            ? `${Number(item.units).toLocaleString()} Tokens`
+            : item?.shares || 'Tokens';
+
+        return (
+          <TouchableOpacity
+            key={`${item.id || item._id || 'inv'}-${
+              item.productId || item.product?.id || idx
+            }`}
+            style={styles.investmentCard}
+            onPress={() => onOpenHolding(item)}
+            activeOpacity={0.85}
+          >
+            <View style={styles.investmentThumbContainer}>
+              <BuildingIcon size={20} color={PALETTE.accent} />
+            </View>
+            <View style={styles.investmentInfo}>
+              <View style={styles.titleRow}>
+                <Text style={styles.investmentName} numberOfLines={1}>
+                  {item.title || item.assetName || 'RWA Asset Position'}
+                </Text>
+                {tranche ? (
+                  <View style={styles.trancheBadge}>
+                    <Text style={styles.trancheBadgeText}>{tranche}</Text>
+                  </View>
+                ) : null}
+              </View>
+              <Text style={styles.investmentSubtext} numberOfLines={1}>
+                {unitsLabel} • {item.location || item.settlementMode}
               </Text>
             </View>
-          </View>
-          <View style={styles.chevronContainer}>
-            <ArrowUpRightIcon size={14} color={PALETTE.textMuted} />
-          </View>
-        </TouchableOpacity>
-      ))
+            <View style={styles.investmentRightSection}>
+              <Text style={styles.investmentAmount}>
+                ${Number(item.amount || 0).toLocaleString()}
+              </Text>
+              <View
+                style={[
+                  styles.returnBadge,
+                  item.status === 'PENDING' && styles.pendingBadge,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.investmentReturnText,
+                    item.status === 'PENDING' && styles.pendingText,
+                  ]}
+                >
+                  {formatReturnLabel(item)}
+                </Text>
+              </View>
+            </View>
+            <View style={styles.chevronContainer}>
+              <ArrowUpRightIcon size={14} color={PALETTE.textMuted} />
+            </View>
+          </TouchableOpacity>
+        );
+      })
     )}
   </>
 );
@@ -201,11 +234,28 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(52, 211, 153, 0.15)',
   },
   investmentInfo: { flex: 1 },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginBottom: 3,
+  },
   investmentName: {
     color: PALETTE.textMain,
     fontSize: 14,
     fontWeight: '700',
-    marginBottom: 3,
+  },
+  trancheBadge: {
+    backgroundColor: 'rgba(52, 211, 153, 0.14)',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 5,
+  },
+  trancheBadgeText: {
+    color: PALETTE.accent,
+    fontSize: 10,
+    fontWeight: '700',
   },
   investmentSubtext: {
     color: PALETTE.textMuted,

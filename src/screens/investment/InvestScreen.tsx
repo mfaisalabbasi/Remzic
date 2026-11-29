@@ -30,6 +30,87 @@ const categories = [
 ];
 type SortOption = 'yield' | 'price' | 'newest';
 
+function formatTrancheBadge(
+  assetTitle: string | undefined,
+  rawName: string | null | undefined,
+): string | null {
+  if (!rawName) return null;
+  const trimmed = String(rawName).trim();
+  if (!trimmed) return null;
+  if (!assetTitle) return trimmed;
+
+  const escaped = assetTitle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const cleaned = trimmed
+    .replace(new RegExp(`^${escaped}\\s*[—–-]\\s*`, 'i'), '')
+    .trim();
+  return cleaned || trimmed;
+}
+
+function getActiveTranche(item: AssetData) {
+  const products: any[] = Array.isArray((item as any)?.products)
+    ? (item as any).products
+    : [];
+
+  const matchedProduct =
+    products.find(
+      p =>
+        String(p?.offeringStatus || '').toUpperCase() === 'ACTIVE' ||
+        Boolean(p?.tokenAddress),
+    ) ||
+    products[0] ||
+    null;
+
+  const unitPrice = Number(
+    matchedProduct?.unitPrice ?? (item as any).unitPrice ?? 10,
+  );
+  const tokenSupply = Number(
+    matchedProduct?.tokenSupply ?? (item as any).tokenSupply ?? 1000,
+  );
+  const fundingTarget = Number(
+    matchedProduct?.targetRaise ||
+      (item as any).totalValue ||
+      (item as any).target ||
+      (item as any).funding?.target ||
+      tokenSupply * unitPrice ||
+      10000,
+  );
+  const fundingRaised = Number(
+    matchedProduct?.funded ??
+      (item as any).funded ??
+      (item as any).funding?.raised ??
+      (item as any).raised ??
+      (item as any).raisedAmount ??
+      (item as any).currentRaised ??
+      0,
+  );
+  const rawPercentage =
+    fundingTarget > 0 ? (fundingRaised / fundingTarget) * 100 : 0;
+  const fundedPercentage = Math.min(
+    Math.max(Math.round(rawPercentage), 0),
+    100,
+  );
+  const expectedYield = Number(
+    matchedProduct?.expectedYield ?? item.expectedYield ?? 8.5,
+  );
+  const trancheLabel = formatTrancheBadge(
+    item.title,
+    matchedProduct?.productName || matchedProduct?.offeringStructure,
+  );
+
+  return {
+    products,
+    matchedProduct,
+    productId: matchedProduct?.id ?? null,
+    trancheLabel,
+    unitPrice,
+    tokenSupply,
+    fundingTarget,
+    fundingRaised,
+    fundedPercentage,
+    expectedYield,
+  };
+}
+
 export const InvestScreen = ({ navigation }: { navigation: any }) => {
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
@@ -43,16 +124,18 @@ export const InvestScreen = ({ navigation }: { navigation: any }) => {
     ? assets
     : (assets as any)?.data || [];
 
-  // Compute dynamic portfolio metrics
+  // Compute dynamic portfolio metrics using active tranche figures when available
   const portfolioStats = useMemo(() => {
     if (!assetList.length) return { totalValuation: '$0', avgYield: '0%' };
-    const totalValuation = assetList.reduce(
-      (acc, item) => acc + (item.totalValue || 0),
-      0,
-    );
+    const totalValuation = assetList.reduce((acc, item) => {
+      const tranche = getActiveTranche(item);
+      return acc + (tranche.fundingTarget || item.totalValue || 0);
+    }, 0);
     const avgYieldNum =
-      assetList.reduce((acc, item) => acc + (item.expectedYield || 8.5), 0) /
-      assetList.length;
+      assetList.reduce((acc, item) => {
+        const tranche = getActiveTranche(item);
+        return acc + tranche.expectedYield;
+      }, 0) / assetList.length;
 
     return {
       totalValuation:
@@ -67,28 +150,38 @@ export const InvestScreen = ({ navigation }: { navigation: any }) => {
   const filteredProperties = useMemo(() => {
     return assetList
       .filter(item => {
+        const tranche = getActiveTranche(item);
         const categoryMatch =
           selectedCategory === 'All' ||
           item.title?.toLowerCase().includes(selectedCategory.toLowerCase()) ||
           item.status?.toLowerCase() === selectedCategory.toLowerCase() ||
           (item as any)?.assetClass?.toLowerCase() ===
-            selectedCategory.toLowerCase();
+            selectedCategory.toLowerCase() ||
+          tranche.trancheLabel
+            ?.toLowerCase()
+            .includes(selectedCategory.toLowerCase());
 
         const searchMatch =
           !searchQuery ||
           item.title?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          (tranche.trancheLabel &&
+            tranche.trancheLabel
+              .toLowerCase()
+              .includes(searchQuery.toLowerCase())) ||
           (item.location &&
             item.location.toLowerCase().includes(searchQuery.toLowerCase()));
 
         return categoryMatch && searchMatch;
       })
       .sort((a, b) => {
+        const trancheA = getActiveTranche(a);
+        const trancheB = getActiveTranche(b);
+
         if (sortBy === 'yield') {
-          return (b.expectedYield || 0) - (a.expectedYield || 0);
+          return trancheB.expectedYield - trancheA.expectedYield;
         } else if (sortBy === 'price') {
-          return (a.unitPrice || 0) - (b.unitPrice || 0);
+          return trancheA.unitPrice - trancheB.unitPrice;
         }
-        // Safe string/number fallback comparison for IDs
         const idA = String(a.id || '');
         const idB = String(b.id || '');
         return idB.localeCompare(idA);
@@ -120,7 +213,7 @@ export const InvestScreen = ({ navigation }: { navigation: any }) => {
         <Text style={styles.searchIcon}>🔍</Text>
         <TextInput
           style={styles.searchInput}
-          placeholder="Search locations, towers, assets..."
+          placeholder="Search locations, towers, tranches..."
           placeholderTextColor="#64748B"
           value={searchQuery}
           onChangeText={setSearchQuery}
@@ -251,53 +344,40 @@ export const InvestScreen = ({ navigation }: { navigation: any }) => {
             </View>
           ) : (
             filteredProperties.map(item => {
+              const {
+                products,
+                matchedProduct,
+                productId,
+                trancheLabel,
+                unitPrice,
+                tokenSupply,
+                fundingTarget,
+                fundingRaised,
+                fundedPercentage,
+                expectedYield,
+              } = getActiveTranche(item);
+
               const imageUri =
                 item.galleryImages?.[0] ||
                 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?q=80&w=800&auto=format&fit=crop';
 
-              const yieldVal = item.expectedYield
-                ? `${item.expectedYield}% expected yield`
-                : '8.5% expected yield';
-
-              const minInv = item.unitPrice ? `$${item.unitPrice}` : `$100`;
-              const assetType = item.status || 'Commercial Real Estate';
-
-              // --- IDENTICAL FUNDING PERCENTAGE CALCULATION ---
-              const unitPrice = Number((item as any).unitPrice ?? 10);
-              const tokenSupply = Number((item as any).tokenSupply ?? 1000);
-
-              const fundingTarget = Number(
-                (item as any).totalValue ||
-                  (item as any).target ||
-                  (item as any).funding?.target ||
-                  tokenSupply * unitPrice ||
-                  10000,
-              );
-
-              const fundingRaised = Number(
-                (item as any).funded ??
-                  (item as any).funding?.raised ??
-                  (item as any).raised ??
-                  (item as any).raisedAmount ??
-                  (item as any).currentRaised ??
-                  0,
-              );
-
-              const rawPercentage =
-                fundingTarget > 0 ? (fundingRaised / fundingTarget) * 100 : 0;
-              const fundedPercentage = Math.min(
-                Math.max(Math.round(rawPercentage), 0),
-                100,
-              );
+              const yieldVal = `${expectedYield}% expected yield`;
+              const minInv = unitPrice ? `$${unitPrice}` : '$100';
+              const assetType =
+                trancheLabel || item.status || 'Commercial Real Estate';
 
               const propertyPayload = {
                 id: item.id,
+                productId,
+                selectedProductId: productId,
+                trancheName: trancheLabel,
+                products,
                 title: item.title,
                 location: item.location || 'Global Institutional District',
                 type: assetType,
                 yield: yieldVal,
                 minInvestment: `Min. ${minInv}`,
-                funded: `${fundedPercentage}% Funded`, // String for UI display
+                funded: `${fundedPercentage}% Funded`,
                 imageUri,
                 overview:
                   item.overview ||
@@ -305,9 +385,19 @@ export const InvestScreen = ({ navigation }: { navigation: any }) => {
                 tokenSupply: `${tokenSupply.toLocaleString()} Tokens`,
                 unitPrice,
                 totalValue: fundingTarget,
-                fundedAmount: fundingRaised, // <-- Changed from 'funded' to 'fundedAmount'
-                tokenAddress: item.tokenAddress || '0x71C...39a2',
-                treasuryAddress: item.treasuryAddress || '0x49B...12f8',
+                fundedAmount: fundingRaised,
+                tokenAddress:
+                  matchedProduct?.tokenAddress ||
+                  item.tokenAddress ||
+                  '0x71C...39a2',
+                governanceAddress:
+                  matchedProduct?.governanceAddress ||
+                  (item as any).governanceAddress ||
+                  undefined,
+                treasuryAddress:
+                  matchedProduct?.treasuryAddress ||
+                  item.treasuryAddress ||
+                  '0x49B...12f8',
                 galleryImages: item.galleryImages || [imageUri],
               };
 
@@ -319,6 +409,7 @@ export const InvestScreen = ({ navigation }: { navigation: any }) => {
                   onPress={() =>
                     navigation.navigate('AssetDetails', {
                       property: propertyPayload,
+                      productId,
                     })
                   }
                 >
@@ -337,7 +428,7 @@ export const InvestScreen = ({ navigation }: { navigation: any }) => {
                           {fundedPercentage}% Funded
                         </Text>
                       </View>
-                      <Text style={styles.propertyTypeTag}>{assetType}</Text>
+                      {/* <Text style={styles.propertyTypeTag}>{assetType}</Text> */}
                     </View>
 
                     {/* Quick Valuation Overlay Pill */}
@@ -358,6 +449,7 @@ export const InvestScreen = ({ navigation }: { navigation: any }) => {
                     </Text>
                     <Text style={styles.propertyLocation} numberOfLines={1}>
                       📍 {item.location || 'Global Financial Hub'}
+                      {trancheLabel ? ` • ${trancheLabel}` : ''}
                     </Text>
 
                     {/* --- DYNAMIC PROGRESS BAR & METRIC LABEL --- */}

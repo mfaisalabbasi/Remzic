@@ -14,6 +14,8 @@ type DistributionStatus = 'Upcoming' | 'Processing' | 'Paid' | 'Ready';
 interface DistributionItem {
   id: string;
   batchId?: string;
+  productId?: string | null;
+  trancheName?: string | null;
   title: string;
   location: string;
   date: string;
@@ -82,6 +84,12 @@ const ChevronRightIcon = ({ size = 16, color = '#64748B' }) => (
   </Svg>
 );
 
+const resolveItemTranche = (item: any): string | null =>
+  item?.trancheName ||
+  item?.product?.productName ||
+  item?.product?.offeringStructure ||
+  null;
+
 interface DistributionsListProps {
   selectedTab: DistributionStatus;
   setSelectedTab: (tab: DistributionStatus) => void;
@@ -131,12 +139,14 @@ export const DistributionsList = ({
       </View>
     ) : filteredDistributions.length > 0 ? (
       <View style={styles.cardListContainer}>
-        {filteredDistributions.map(item => {
+        {filteredDistributions.map((item, idx) => {
           const isPaid = item.status === 'Paid';
           const isReady = item.status === 'Ready';
+          const tranche = resolveItemTranche(item);
+
           return (
             <TouchableOpacity
-              key={item.id}
+              key={`${item.id}-${item.productId || 'base'}-${idx}`}
               style={styles.distributionCard}
               activeOpacity={0.78}
               onPress={() => onOpenReceipt(item)}
@@ -145,9 +155,16 @@ export const DistributionsList = ({
                 <BuildingIcon size={20} color="#34D399" />
               </View>
               <View style={styles.distributionDetails}>
-                <Text style={styles.distributionCardTitle} numberOfLines={1}>
-                  {item.title}
-                </Text>
+                <View style={styles.titleRow}>
+                  <Text style={styles.distributionCardTitle} numberOfLines={1}>
+                    {item.title}
+                  </Text>
+                  {tranche ? (
+                    <View style={styles.trancheBadge}>
+                      <Text style={styles.trancheBadgeText}>{tranche}</Text>
+                    </View>
+                  ) : null}
+                </View>
                 <Text style={styles.distributionCardDate}>{item.date}</Text>
                 <Text style={styles.distributionSmartTag}>
                   {isPaid
@@ -250,11 +267,28 @@ const styles = StyleSheet.create({
     marginRight: 12,
   },
   distributionDetails: { flex: 1, marginRight: 10 },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginBottom: 2,
+  },
   distributionCardTitle: {
     color: '#F0FDF4',
     fontSize: 14,
     fontWeight: '700',
-    marginBottom: 2,
+  },
+  trancheBadge: {
+    backgroundColor: 'rgba(52, 211, 153, 0.14)',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 5,
+  },
+  trancheBadgeText: {
+    color: '#34D399',
+    fontSize: 10,
+    fontWeight: '700',
   },
   distributionCardDate: { color: '#94A3B8', fontSize: 11, marginBottom: 4 },
   distributionSmartTag: { color: '#34D399', fontSize: 10, fontWeight: '600' },

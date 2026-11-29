@@ -1,5 +1,5 @@
 // src/components/asset/InvestorGovernanceView.tsx
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -21,6 +21,13 @@ import { useAuth } from '../../navigation/AuthContext';
 interface Proposal {
   id: string;
   proposalId: number;
+  productId?: string | null;
+  trancheName?: string | null;
+  product?: {
+    id?: string;
+    productName?: string;
+    governanceAddress?: string;
+  } | null;
   description: string;
   status: 'ACTIVE' | 'PENDING' | 'EXECUTED' | 'LIQUIDATED';
   txHash?: string;
@@ -29,12 +36,33 @@ interface Proposal {
 interface InvestorGovernanceProps {
   asset: any;
   walletProvider?: any;
+  selectedProductId?: string | null;
 }
 
 const isValidEvmAddress = (address?: string | null): boolean =>
   Boolean(address && /^0x[a-fA-F0-9]{40}$/.test(address.trim()));
 
-export const InvestorGovernanceView = ({ asset }: InvestorGovernanceProps) => {
+function normalizeTrancheName(
+  baseTitle: string,
+  rawTranche?: string | null,
+): string | null {
+  if (!rawTranche) return null;
+  const trimmed = String(rawTranche).trim();
+  if (!trimmed) return null;
+
+  for (const sep of [' — ', ' – ', ' - ']) {
+    const prefix = `${baseTitle}${sep}`;
+    if (trimmed.toLowerCase().startsWith(prefix.toLowerCase())) {
+      return trimmed.slice(prefix.length).trim() || trimmed;
+    }
+  }
+  return trimmed;
+}
+
+export const InvestorGovernanceView = ({
+  asset,
+  selectedProductId,
+}: InvestorGovernanceProps) => {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
 
@@ -49,10 +77,54 @@ export const InvestorGovernanceView = ({ asset }: InvestorGovernanceProps) => {
   const [signUrl, setSignUrl] = useState<string>('');
 
   const assetId = asset?.id || asset?._id;
-  const govAddress =
-    asset?.governanceAddress ||
-    asset?.governanceContract ||
-    asset?.governance_address;
+  const assetTitle = asset?.title || 'Tokenized RWA Asset';
+
+  const activeProductId =
+    selectedProductId ??
+    asset?.selectedProductId ??
+    asset?.productId ??
+    asset?.activeProduct?.id ??
+    null;
+
+  const { resolvedProductId, trancheName, govAddress } = useMemo(() => {
+    const products: any[] = Array.isArray(asset?.products)
+      ? asset.products
+      : [];
+
+    const explicitProduct = activeProductId
+      ? products.find((p: any) => String(p.id) === String(activeProductId))
+      : null;
+
+    const latestWithGov = [...products]
+      .filter((p: any) => Boolean(p.governanceAddress))
+      .sort(
+        (a: any, b: any) =>
+          new Date(b.createdAt || 0).getTime() -
+          new Date(a.createdAt || 0).getTime(),
+      )[0];
+
+    const chosenProduct = explicitProduct || latestWithGov || null;
+
+    const address =
+      chosenProduct?.governanceAddress ||
+      asset?.activeProduct?.governanceAddress ||
+      asset?.governanceAddress ||
+      asset?.governanceContract ||
+      asset?.governance_address ||
+      undefined;
+
+    return {
+      resolvedProductId: chosenProduct?.id || activeProductId || null,
+      trancheName: normalizeTrancheName(
+        assetTitle,
+        chosenProduct?.productName ||
+          asset?.activeProduct?.productName ||
+          asset?.trancheName ||
+          null,
+      ),
+      govAddress: address,
+    };
+  }, [asset, assetTitle, activeProductId]);
 
   const API_BASE_URL =
     Platform.OS === 'android'
@@ -74,7 +146,10 @@ export const InvestorGovernanceView = ({ asset }: InvestorGovernanceProps) => {
 
     setLoading(true);
     setErrorMsg(null);
-    const apiUrl = `${API_BASE_URL}/governance/${assetId}/proposals`;
+    const query = resolvedProductId
+      ? `?productId=${encodeURIComponent(String(resolvedProductId))}`
+      : '';
+    const apiUrl = `${API_BASE_URL}/governance/${assetId}/proposals${query}`;
 
     try {
       const res = await fetch(apiUrl);
@@ -90,7 +165,7 @@ export const InvestorGovernanceView = ({ asset }: InvestorGovernanceProps) => {
     } finally {
       setLoading(false);
     }
-  }, [assetId, API_BASE_URL]);
+  }, [assetId, resolvedProductId, API_BASE_URL]);
 
   useEffect(() => {
     fetchProposals();
@@ -148,6 +223,9 @@ export const InvestorGovernanceView = ({ asset }: InvestorGovernanceProps) => {
 
       const encodedPayload = encodeURIComponent(JSON.stringify({ txPayload }));
       const walletParam = await getWalletParam();
+      const productParam = resolvedProductId
+        ? `&productId=${encodeURIComponent(String(resolvedProductId))}`
+        : '';
 
       // 🚀 FULLY ALIGNED WITH /auth/sign ENCLAVE ROUTE & AUTO-AUTH
       const targetSignUrl =
@@ -155,6 +233,7 @@ export const InvestorGovernanceView = ({ asset }: InvestorGovernanceProps) => {
         `?proposalId=${proposalId}` +
         `&payload=${encodedPayload}` +
         `&contractAddress=${encodeURIComponent(govAddress)}` +
+        productParam +
         walletParam +
         `&autoAuth=true`;
 
@@ -201,9 +280,15 @@ export const InvestorGovernanceView = ({ asset }: InvestorGovernanceProps) => {
     <View style={styles.container}>
       <View style={styles.header}>
         <View style={{ flex: 1 }}>
-          <Text style={styles.title}>Asset DAO Governance</Text>
+          <Text style={styles.title}>
+            {trancheName ? `${trancheName} Governance` : 'Asset DAO Governance'}
+          </Text>
           <Text style={styles.subtitle}>
-            Participate in operational and emergency decisions for this vault.
+            Participate in operational and emergency decisions for{' '}
+            {trancheName
+              ? `the ${trancheName} tranche of ${assetTitle}`
+              : 'this vault'}
+            .
           </Text>
         </View>
         <View style={styles.statusBadge}>
@@ -238,11 +323,27 @@ export const InvestorGovernanceView = ({ asset }: InvestorGovernanceProps) => {
             const targetId = Number(p.proposalId);
             const isPendingOrActive =
               p.status === 'ACTIVE' || p.status === 'PENDING';
+            const proposalTranche = normalizeTrancheName(
+              assetTitle,
+              p.trancheName || p.product?.productName || trancheName,
+            );
 
             return (
-              <View key={p.id || targetId} style={styles.proposalCard}>
+              <View
+                key={`${p.id || targetId}-${p.productId || 'base'}`}
+                style={styles.proposalCard}
+              >
                 <View style={styles.proposalHeader}>
-                  <Text style={styles.proposalId}>Proposal #{targetId}</Text>
+                  <View style={styles.proposalIdRow}>
+                    <Text style={styles.proposalId}>Proposal #{targetId}</Text>
+                    {proposalTranche ? (
+                      <View style={styles.tranchePill}>
+                        <Text style={styles.tranchePillText}>
+                          {proposalTranche}
+                        </Text>
+                      </View>
+                    ) : null}
+                  </View>
                   <View style={styles.proposalBadge}>
                     <Text style={styles.proposalBadgeText}>{p.status}</Text>
                   </View>
@@ -394,8 +495,23 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 6,
+    gap: 8,
+  },
+  proposalIdRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+    flex: 1,
   },
   proposalId: { color: '#F9FAFB', fontSize: 13, fontWeight: '700' },
+  tranchePill: {
+    backgroundColor: 'rgba(52, 211, 153, 0.12)',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  tranchePillText: { color: '#34D399', fontSize: 10, fontWeight: '700' },
   proposalBadge: {
     backgroundColor: 'rgba(59, 130, 246, 0.12)',
     paddingHorizontal: 6,

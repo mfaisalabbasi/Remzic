@@ -51,6 +51,28 @@ const MapPinIcon = ({ size = 12, color = PALETTE.textMuted }) => (
   </Svg>
 );
 
+const getTrancheBadge = (item: any): string | null => {
+  const raw =
+    item?.trancheName ||
+    item?.product?.productName ||
+    item?.product?.offeringStructure ||
+    item?.activeProduct?.productName ||
+    item?.listing?.trancheName ||
+    item?.listing?.product?.productName ||
+    null;
+  if (!raw) return null;
+  const assetTitle = item?.asset?.title || item?.assetTitle || item?.title;
+  const trimmed = String(raw).trim();
+  if (!assetTitle) return trimmed;
+  for (const sep of [' — ', ' – ', ' - ']) {
+    const prefix = `${assetTitle}${sep}`;
+    if (trimmed.toLowerCase().startsWith(prefix.toLowerCase())) {
+      return trimmed.slice(prefix.length).trim() || trimmed;
+    }
+  }
+  return trimmed;
+};
+
 interface MarketplaceListingsContentProps {
   loading: boolean;
   marketTab: 'Buy' | 'Sell' | 'Trades';
@@ -87,38 +109,51 @@ export const MarketplaceListingsContent = ({
   if (marketTab === 'Buy') {
     return orderBookListings.length > 0 ? (
       <>
-        {orderBookListings.map(item => (
-          <View key={item.id} style={styles.listingCard}>
-            <View style={styles.listingThumbContainer}>
-              <BuildingIcon size={20} color={PALETTE.accent} />
-            </View>
-            <View style={styles.listingInfo}>
-              <Text style={styles.listingTitle} numberOfLines={1}>
-                {item.asset?.title || item.assetTitle || 'Real Estate Unit'}
-              </Text>
-              <View style={styles.locationRow}>
-                <MapPinIcon size={11} color={PALETTE.textMuted} />
-                <Text style={styles.listingLocation}>
-                  {item.asset?.location || 'Global'}
+        {orderBookListings.map(item => {
+          const trancheLabel = getTrancheBadge(item);
+          return (
+            <View
+              key={`${item.id}-${item.productId || item.product?.id || 'base'}`}
+              style={styles.listingCard}
+            >
+              <View style={styles.listingThumbContainer}>
+                <BuildingIcon size={20} color={PALETTE.accent} />
+              </View>
+              <View style={styles.listingInfo}>
+                <View style={styles.titleRow}>
+                  <Text style={styles.listingTitle} numberOfLines={1}>
+                    {item.asset?.title || item.assetTitle || 'Real Estate Unit'}
+                  </Text>
+                  {trancheLabel ? (
+                    <View style={styles.trancheTag}>
+                      <Text style={styles.trancheTagText}>{trancheLabel}</Text>
+                    </View>
+                  ) : null}
+                </View>
+                <View style={styles.locationRow}>
+                  <MapPinIcon size={11} color={PALETTE.textMuted} />
+                  <Text style={styles.listingLocation}>
+                    {item.asset?.location || 'Global'}
+                  </Text>
+                </View>
+                <Text style={styles.listingYield}>
+                  {item.unitsForSale || item.quantity} Units Available
                 </Text>
               </View>
-              <Text style={styles.listingYield}>
-                {item.unitsForSale || item.quantity} Units Available
-              </Text>
+              <View style={styles.listingPriceBox}>
+                <Text style={styles.listingPrice}>
+                  SAR {Number(item.pricePerUnit || item.price).toLocaleString()}
+                </Text>
+                <TouchableOpacity
+                  style={styles.buyNowBtn}
+                  onPress={() => onExecuteOrder(item)}
+                >
+                  <Text style={styles.buyNowText}>Execute</Text>
+                </TouchableOpacity>
+              </View>
             </View>
-            <View style={styles.listingPriceBox}>
-              <Text style={styles.listingPrice}>
-                SAR {Number(item.pricePerUnit || item.price).toLocaleString()}
-              </Text>
-              <TouchableOpacity
-                style={styles.buyNowBtn}
-                onPress={() => onExecuteOrder(item)}
-              >
-                <Text style={styles.buyNowText}>Execute</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        ))}
+          );
+        })}
       </>
     ) : (
       <View style={styles.emptyContainer}>
@@ -133,32 +168,49 @@ export const MarketplaceListingsContent = ({
     return (
       <View>
         {myListings.length > 0 ? (
-          myListings.map(item => (
-            <View key={item.id} style={styles.listingCard}>
-              <View style={styles.listingThumbContainer}>
-                <BuildingIcon size={20} color={PALETTE.accent} />
+          myListings.map(item => {
+            const trancheLabel = getTrancheBadge(item);
+            return (
+              <View
+                key={`${item.id}-${
+                  item.productId || item.product?.id || 'base'
+                }`}
+                style={styles.listingCard}
+              >
+                <View style={styles.listingThumbContainer}>
+                  <BuildingIcon size={20} color={PALETTE.accent} />
+                </View>
+                <View style={styles.listingInfo}>
+                  <View style={styles.titleRow}>
+                    <Text style={styles.listingTitle}>
+                      {item.asset?.title || item.assetTitle || 'Your Listing'}
+                    </Text>
+                    {trancheLabel ? (
+                      <View style={styles.trancheTag}>
+                        <Text style={styles.trancheTagText}>
+                          {trancheLabel}
+                        </Text>
+                      </View>
+                    ) : null}
+                  </View>
+                  <Text style={styles.listingLocation}>
+                    Units: {item.unitsForSale || item.quantity}
+                  </Text>
+                </View>
+                <View style={styles.listingPriceBox}>
+                  <Text style={styles.listingPrice}>
+                    SAR {item.pricePerUnit || item.price}
+                  </Text>
+                  <TouchableOpacity
+                    style={styles.cancelListingBtn}
+                    onPress={() => onCancelListing(item.id)}
+                  >
+                    <Text style={styles.cancelListingText}>Cancel</Text>
+                  </TouchableOpacity>
+                </View>
               </View>
-              <View style={styles.listingInfo}>
-                <Text style={styles.listingTitle}>
-                  {item.asset?.title || item.assetTitle || 'Your Listing'}
-                </Text>
-                <Text style={styles.listingLocation}>
-                  Units: {item.unitsForSale || item.quantity}
-                </Text>
-              </View>
-              <View style={styles.listingPriceBox}>
-                <Text style={styles.listingPrice}>
-                  SAR {item.pricePerUnit || item.price}
-                </Text>
-                <TouchableOpacity
-                  style={styles.cancelListingBtn}
-                  onPress={() => onCancelListing(item.id)}
-                >
-                  <Text style={styles.cancelListingText}>Cancel</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          ))
+            );
+          })
         ) : (
           <View style={styles.emptyContainer}>
             <Text style={styles.emptyText}>
@@ -179,15 +231,23 @@ export const MarketplaceListingsContent = ({
           const isDisputed = t.status === 'DISPUTED';
           const assetTitle =
             t.asset?.title || t.assetTitle || 'Real Estate Unit';
+          const trancheLabel = getTrancheBadge(t);
           const totalPrice = Number(t.totalPrice || t.amount || 0);
 
           return (
             <View
-              key={t.id}
+              key={`${t.id}-${t.productId || t.listing?.productId || 'base'}`}
               style={[styles.tradeCard, isDisputed && styles.disputedCard]}
             >
               <View style={styles.tradeHeaderRow}>
-                <Text style={styles.tradeAssetTitle}>{assetTitle}</Text>
+                <View style={styles.titleRow}>
+                  <Text style={styles.tradeAssetTitle}>{assetTitle}</Text>
+                  {trancheLabel ? (
+                    <View style={styles.trancheTag}>
+                      <Text style={styles.trancheTagText}>{trancheLabel}</Text>
+                    </View>
+                  ) : null}
+                </View>
                 <View
                   style={[
                     styles.statusPill,
@@ -284,11 +344,28 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(52, 211, 153, 0.15)',
   },
   listingInfo: { flex: 1 },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginBottom: 2,
+  },
   listingTitle: {
     color: PALETTE.textMain,
     fontSize: 14,
     fontWeight: '700',
-    marginBottom: 2,
+  },
+  trancheTag: {
+    backgroundColor: 'rgba(52, 211, 153, 0.12)',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  trancheTagText: {
+    color: PALETTE.accent,
+    fontSize: 10,
+    fontWeight: '700',
   },
   locationRow: {
     flexDirection: 'row',
@@ -339,6 +416,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 6,
+    gap: 8,
   },
   tradeAssetTitle: { color: PALETTE.textMain, fontSize: 15, fontWeight: '700' },
   statusPill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },

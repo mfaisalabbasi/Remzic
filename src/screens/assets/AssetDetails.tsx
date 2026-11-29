@@ -1,5 +1,5 @@
 // src/screens/AssetDetails.tsx
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   View,
   Text,
@@ -61,17 +61,49 @@ export const AssetDetails = ({
 
   const initialParamProperty = route?.params?.property || {};
   const assetId = initialParamProperty.id || route?.params?.assetId;
+  const initialProductId =
+    route?.params?.productId ||
+    initialParamProperty.productId ||
+    initialParamProperty.selectedProductId ||
+    '';
 
   const [assetData, setAssetData] = useState<any>(initialParamProperty);
+  const [selectedProductId, setSelectedProductId] =
+    useState<string>(initialProductId);
 
   useEffect(() => {
     let isMounted = true;
-    if (assetId && (!assetData.totalValue || !assetData.funding)) {
+    const needsFullRecord =
+      !Array.isArray(assetData?.products) ||
+      assetData.products.length === 0 ||
+      (!assetData.totalValue && !assetData.funding);
+
+    if (assetId && needsFullRecord) {
       setLoading(true);
       fetchAssetById(assetId)
         .then(response => {
           if (isMounted && response) {
-            setAssetData(response);
+            setAssetData((prev: any) => ({ ...prev, ...response }));
+            const list: any[] = Array.isArray((response as any)?.products)
+              ? (response as any).products
+              : [];
+            if (list.length > 0) {
+              const matched =
+                list.find(
+                  p =>
+                    String(p.id) ===
+                    String(selectedProductId || initialProductId),
+                ) ||
+                list.find(
+                  p =>
+                    String(p?.offeringStatus || '').toUpperCase() ===
+                      'ACTIVE' || Boolean(p?.tokenAddress),
+                ) ||
+                list[0];
+              if (matched?.id) {
+                setSelectedProductId(String(matched.id));
+              }
+            }
           }
         })
         .catch(err => {
@@ -86,11 +118,31 @@ export const AssetDetails = ({
     };
   }, [assetId]);
 
-  const unitPrice = Number(assetData.unitPrice ?? 10);
-  const tokenSupply = Number(assetData.tokenSupply ?? 1000);
+  const products: any[] = useMemo(
+    () => (Array.isArray(assetData?.products) ? assetData.products : []),
+    [assetData?.products],
+  );
+
+  const activeProduct = useMemo(
+    () =>
+      products.find(p => String(p.id) === String(selectedProductId)) ||
+      products[0] ||
+      null,
+    [products, selectedProductId],
+  );
+
+  const resolvedProductId = activeProduct?.id || selectedProductId || null;
+
+  const unitPrice = Number(
+    activeProduct?.unitPrice ?? assetData.unitPrice ?? 10,
+  );
+  const tokenSupply = Number(
+    activeProduct?.tokenSupply ?? assetData.tokenSupply ?? 1000,
+  );
 
   const fundingTarget = Number(
-    assetData.totalValue ||
+    activeProduct?.targetRaise ||
+      assetData.totalValue ||
       assetData.target ||
       assetData.funding?.target ||
       tokenSupply * unitPrice ||
@@ -98,24 +150,42 @@ export const AssetDetails = ({
   );
 
   const fundingRaised = Number(
-    assetData.funded ?? assetData.funding?.raised ?? assetData.raised ?? 0,
+    activeProduct?.funded ??
+      assetData.funded ??
+      assetData.funding?.raised ??
+      assetData.raised ??
+      0,
   );
   const investorsCount = Number(
-    assetData.funding?.investors ?? assetData.investorsCount ?? 0,
+    activeProduct?.investors ??
+      assetData.funding?.investors ??
+      assetData.investorsCount ??
+      0,
   );
   const expectedYieldNum = Number(
-    assetData.expectedYield ?? assetData.yieldRate ?? 8.5,
+    activeProduct?.expectedYield ??
+      assetData.expectedYield ??
+      assetData.yieldRate ??
+      8.5,
   );
-  const rentalIncome = Number(assetData.rentalIncome ?? 85000);
+  const rentalIncome = Number(
+    activeProduct?.rentalIncome ?? assetData.rentalIncome ?? 85000,
+  );
 
   const property = {
     id: assetData.id || assetId || 'asset-default-id',
+    productId: resolvedProductId,
+    selectedProductId: resolvedProductId,
+    activeProduct,
+    products,
     title: assetData.title || 'Institutional RWA Asset',
-    symbol: assetData.symbol || 'REMZ',
+    symbol: activeProduct?.symbol || assetData.symbol || 'REMZ',
     location: assetData.location || 'Global Financial Hub',
     yield: `${expectedYieldNum}% expected yield`,
     expectedYieldNum,
-    investmentPeriod: assetData.investmentPeriod || '3 Years',
+    investmentPeriod: activeProduct?.durationMonths
+      ? `${activeProduct.durationMonths} Months`
+      : assetData.investmentPeriod || '3 Years',
     imageUri:
       assetData.imageUri ||
       (assetData.galleryImages && assetData.galleryImages[0]) ||
@@ -130,10 +200,18 @@ export const AssetDetails = ({
     funded: fundingRaised,
     investorsCount,
     rentalIncome,
-    tokenAddress: assetData.tokenAddress || 'Pending On-Chain Deployment',
-    treasuryAddress: assetData.treasuryAddress || 'Pending On-Chain Deployment',
+    tokenAddress:
+      activeProduct?.tokenAddress ||
+      assetData.tokenAddress ||
+      'Pending On-Chain Deployment',
+    treasuryAddress:
+      activeProduct?.treasuryAddress ||
+      assetData.treasuryAddress ||
+      'Pending On-Chain Deployment',
     governanceAddress:
-      assetData.governanceAddress || 'Pending On-Chain Deployment',
+      activeProduct?.governanceAddress ||
+      assetData.governanceAddress ||
+      'Pending On-Chain Deployment',
     metadataHash: assetData.metadataHash || 'ipfs://default-metadata',
     galleryImages:
       Array.isArray(assetData.galleryImages) &&
@@ -213,6 +291,50 @@ export const AssetDetails = ({
         />
 
         <View style={styles.bodyContainer}>
+          {products.length > 0 && (
+            <View style={styles.trancheSelectorCard}>
+              <Text style={styles.trancheLabelTitle}>
+                SELECT INVESTMENT TRANCHE
+              </Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.trancheChipsRow}
+              >
+                {products.map((prod, idx) => {
+                  const isSelected =
+                    String(prod.id) === String(resolvedProductId);
+                  const label =
+                    prod.productName ||
+                    prod.offeringStructure ||
+                    `Tranche #${idx + 1}`;
+                  return (
+                    <TouchableOpacity
+                      key={prod.id || idx}
+                      style={[
+                        styles.trancheChip,
+                        isSelected && styles.trancheChipActive,
+                      ]}
+                      onPress={() => {
+                        setSelectedProductId(String(prod.id));
+                        setActiveImageIndex(0);
+                      }}
+                    >
+                      <Text
+                        style={[
+                          styles.trancheChipText,
+                          isSelected && styles.trancheChipTextActive,
+                        ]}
+                      >
+                        {label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            </View>
+          )}
+
           <AssetMetrics property={property} />
 
           <AssetFundingCard
@@ -251,7 +373,10 @@ export const AssetDetails = ({
 
           <View style={{ height: 30 }} />
         </View>
-        <InvestorGovernanceView asset={property} />
+        <InvestorGovernanceView
+          asset={property}
+          selectedProductId={resolvedProductId}
+        />
       </ScrollView>
 
       <View
@@ -272,6 +397,7 @@ export const AssetDetails = ({
           onPress={() =>
             navigation.navigate('InvestmentFlow', {
               property,
+              productId: resolvedProductId,
               tokenCount: safeTokenCount,
             })
           }
@@ -303,6 +429,46 @@ const styles = StyleSheet.create({
     backgroundColor: PALETTE.bg,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
+  },
+  trancheSelectorCard: {
+    marginBottom: 18,
+    backgroundColor: PALETTE.cardBg,
+    borderRadius: 16,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: PALETTE.border,
+  },
+  trancheLabelTitle: {
+    color: PALETTE.textMuted,
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.6,
+    marginBottom: 8,
+  },
+  trancheChipsRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  trancheChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+    backgroundColor: '#080C0A',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  trancheChipActive: {
+    backgroundColor: PALETTE.accent,
+    borderColor: PALETTE.accent,
+  },
+  trancheChipText: {
+    color: PALETTE.textMuted,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  trancheChipTextActive: {
+    color: PALETTE.accentText,
+    fontWeight: '800',
   },
   sectionContainer: { marginBottom: 24 },
   sectionTitle: {

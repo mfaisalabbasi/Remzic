@@ -86,146 +86,203 @@ export const HoldingDetailsModal = ({
   downloadingDeed,
   onClose,
   onDownloadDeed,
-}: HoldingDetailsModalProps) => (
-  <Modal
-    animationType="slide"
-    transparent={true}
-    visible={visible}
-    onRequestClose={onClose}
-  >
-    <View style={styles.modalOverlay}>
-      <View
-        style={[
-          styles.modalContent,
-          { paddingBottom: Math.max(bottomInset, 24) },
-        ]}
-      >
-        <View style={styles.modalIndicatorBar} />
-        <View style={styles.modalHeaderRow}>
-          <View style={styles.modalAssetTypeContainer}>
-            <GlobeIcon size={14} color={PALETTE.accent} />
-            <Text style={styles.modalAssetTypeText}>
-              {selectedHolding?.assetClass || 'Real-World Asset Token'}
-            </Text>
-          </View>
-          <TouchableOpacity
-            style={styles.modalCloseButton}
-            onPress={onClose}
-            activeOpacity={0.7}
-          >
-            <CloseIcon size={18} color={PALETTE.textMain} />
-          </TouchableOpacity>
-        </View>
+}: HoldingDetailsModalProps) => {
+  const trancheName =
+    selectedHolding?.trancheName ||
+    selectedHolding?.product?.productName ||
+    selectedHolding?.product?.offeringStructure ||
+    null;
+  const productId =
+    selectedHolding?.productId || selectedHolding?.product?.id || null;
+  const tokenAddress =
+    selectedHolding?.tokenAddress ||
+    selectedHolding?.product?.tokenAddress ||
+    null;
 
-        <ScrollView
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.modalScrollBody}
+  return (
+    <Modal
+      animationType="slide"
+      transparent={true}
+      visible={visible}
+      onRequestClose={onClose}
+    >
+      <View style={styles.modalOverlay}>
+        <View
+          style={[
+            styles.modalContent,
+            { paddingBottom: Math.max(bottomInset, 24) },
+          ]}
         >
-          <Text style={styles.modalTitle}>
-            {selectedHolding?.title || selectedHolding?.assetName}
-          </Text>
-          <Text style={styles.modalLocation}>
-            {selectedHolding?.location || 'Verified Jurisdictional Vault'}
-          </Text>
-
-          <View style={styles.modalPositionBanner}>
-            <View>
-              <Text style={styles.modalBannerLabel}>Your Position Value</Text>
-              <Text style={styles.modalBannerAmount}>
-                ${Number(selectedHolding?.amount || 0).toLocaleString()}
+          <View style={styles.modalIndicatorBar} />
+          <View style={styles.modalHeaderRow}>
+            <View style={styles.modalAssetTypeContainer}>
+              <GlobeIcon size={14} color={PALETTE.accent} />
+              <Text style={styles.modalAssetTypeText}>
+                {trancheName ||
+                  selectedHolding?.assetClass ||
+                  'Real-World Asset Token'}
               </Text>
             </View>
-            <View style={styles.modalBannerRight}>
-              <Text style={styles.modalBannerLabel}>Settlement Mode</Text>
-              <Text style={styles.modalBannerTokens}>
-                {selectedHolding?.settlementMode}
-              </Text>
-            </View>
-          </View>
-
-          <View style={styles.metricsGrid}>
-            <View style={styles.metricCard}>
-              <Text style={styles.metricCardLabel}>Database Status</Text>
-              <Text
-                style={[
-                  styles.metricCardValueGreen,
-                  selectedHolding?.status === 'PENDING' && {
-                    color: PALETTE.warning,
-                  },
-                ]}
-              >
-                {selectedHolding?.status || 'CONFIRMED'}
-              </Text>
-            </View>
-            <View style={styles.metricCard}>
-              <Text style={styles.metricCardLabel}>Daily Yield Accrual</Text>
-              <Text style={styles.metricCardValueWhite}>
-                {selectedHolding?.dailyYieldAccrual || '$1.97 / day'}
-              </Text>
-            </View>
-          </View>
-
-          <Text style={styles.modalSectionHeading}>Asset Overview</Text>
-          <Text style={styles.modalDescriptionText}>
-            {selectedHolding?.description ||
-              'Institutional-grade asset token managed via secure smart contract escrow and audited regularly by independent third-party accounting firms.'}
-          </Text>
-
-          <Text style={styles.modalSectionHeading}>
-            Blockchain & Transaction Metadata
-          </Text>
-          <View style={styles.metadataCard}>
-            <View style={styles.metadataRow}>
-              <Text style={styles.metadataKey}>
-                Transaction Hash / Intent ID
-              </Text>
-              <Text
-                style={[styles.metadataVal, { color: PALETTE.accent }]}
-                numberOfLines={1}
-              >
-                {selectedHolding?.txHash || selectedHolding?.id || 'N/A'}
-              </Text>
-            </View>
-            <View style={styles.metadataDivider} />
-            <View style={styles.metadataRow}>
-              <Text style={styles.metadataKey}>Smart Contract Standard</Text>
-              <Text style={styles.metadataVal}>
-                ERC-3643 Regulated Security
-              </Text>
-            </View>
-            <View style={styles.metadataDivider} />
-            <View style={styles.metadataRow}>
-              <Text style={styles.metadataKey}>Auditor Verification</Text>
-              <Text style={styles.metadataVal}>Deloitte / PwC Certified</Text>
-            </View>
-          </View>
-
-          <View style={styles.complianceBadgeRow}>
-            <ShieldCheckIcon size={16} color={PALETTE.accent} />
-            <Text style={styles.complianceText}>
-              KYC/AML Verified & Fully Compliant Position
-            </Text>
-          </View>
-
-          <View style={styles.modalActionRow}>
             <TouchableOpacity
-              style={styles.secondaryActionButton}
-              activeOpacity={0.8}
-              onPress={onDownloadDeed}
-              disabled={downloadingDeed}
+              style={styles.modalCloseButton}
+              onPress={onClose}
+              activeOpacity={0.7}
             >
-              {downloadingDeed ? (
-                <ActivityIndicator size="small" color={PALETTE.textMain} />
-              ) : (
-                <Text style={styles.secondaryActionText}>Download Deed</Text>
-              )}
+              <CloseIcon size={18} color={PALETTE.textMain} />
             </TouchableOpacity>
           </View>
-        </ScrollView>
+
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.modalScrollBody}
+          >
+            <Text style={styles.modalTitle}>
+              {selectedHolding?.title || selectedHolding?.assetName}
+            </Text>
+            <Text style={styles.modalLocation}>
+              {selectedHolding?.location || 'Verified Jurisdictional Vault'}
+              {trancheName ? ` • ${trancheName}` : ''}
+            </Text>
+
+            <View style={styles.modalPositionBanner}>
+              <View>
+                <Text style={styles.modalBannerLabel}>Your Position Value</Text>
+                <Text style={styles.modalBannerAmount}>
+                  ${Number(selectedHolding?.amount || 0).toLocaleString()}
+                </Text>
+              </View>
+              <View style={styles.modalBannerRight}>
+                <Text style={styles.modalBannerLabel}>Settlement Mode</Text>
+                <Text style={styles.modalBannerTokens}>
+                  {selectedHolding?.settlementMode}
+                </Text>
+              </View>
+            </View>
+
+            <View style={styles.metricsGrid}>
+              <View style={styles.metricCard}>
+                <Text style={styles.metricCardLabel}>Database Status</Text>
+                <Text
+                  style={[
+                    styles.metricCardValueGreen,
+                    selectedHolding?.status === 'PENDING' && {
+                      color: PALETTE.warning,
+                    },
+                  ]}
+                >
+                  {selectedHolding?.status || 'CONFIRMED'}
+                </Text>
+              </View>
+              <View style={styles.metricCard}>
+                <Text style={styles.metricCardLabel}>Daily Yield Accrual</Text>
+                <Text style={styles.metricCardValueWhite}>
+                  {selectedHolding?.dailyYieldAccrual || '$1.97 / day'}
+                </Text>
+              </View>
+            </View>
+
+            <Text style={styles.modalSectionHeading}>Asset Overview</Text>
+            <Text style={styles.modalDescriptionText}>
+              {selectedHolding?.description ||
+                'Institutional-grade asset token managed via secure smart contract escrow and audited regularly by independent third-party accounting firms.'}
+            </Text>
+
+            <Text style={styles.modalSectionHeading}>
+              Blockchain & Transaction Metadata
+            </Text>
+            <View style={styles.metadataCard}>
+              {trancheName ? (
+                <>
+                  <View style={styles.metadataRow}>
+                    <Text style={styles.metadataKey}>Investment Tranche</Text>
+                    <Text
+                      style={[styles.metadataVal, { color: PALETTE.accent }]}
+                    >
+                      {trancheName}
+                    </Text>
+                  </View>
+                  <View style={styles.metadataDivider} />
+                </>
+              ) : null}
+              {productId ? (
+                <>
+                  <View style={styles.metadataRow}>
+                    <Text style={styles.metadataKey}>Tranche ID</Text>
+                    <Text style={styles.metadataVal} numberOfLines={1}>
+                      {productId}
+                    </Text>
+                  </View>
+                  <View style={styles.metadataDivider} />
+                </>
+              ) : null}
+              {tokenAddress ? (
+                <>
+                  <View style={styles.metadataRow}>
+                    <Text style={styles.metadataKey}>
+                      Tranche Token Address
+                    </Text>
+                    <Text
+                      style={[styles.metadataVal, { color: PALETTE.accent }]}
+                      numberOfLines={1}
+                    >
+                      {tokenAddress}
+                    </Text>
+                  </View>
+                  <View style={styles.metadataDivider} />
+                </>
+              ) : null}
+              <View style={styles.metadataRow}>
+                <Text style={styles.metadataKey}>
+                  Transaction Hash / Intent ID
+                </Text>
+                <Text
+                  style={[styles.metadataVal, { color: PALETTE.accent }]}
+                  numberOfLines={1}
+                >
+                  {selectedHolding?.txHash || selectedHolding?.id || 'N/A'}
+                </Text>
+              </View>
+              <View style={styles.metadataDivider} />
+              <View style={styles.metadataRow}>
+                <Text style={styles.metadataKey}>Smart Contract Standard</Text>
+                <Text style={styles.metadataVal}>
+                  ERC-3643 Regulated Security
+                </Text>
+              </View>
+              <View style={styles.metadataDivider} />
+              <View style={styles.metadataRow}>
+                <Text style={styles.metadataKey}>Auditor Verification</Text>
+                <Text style={styles.metadataVal}>Deloitte / PwC Certified</Text>
+              </View>
+            </View>
+
+            <View style={styles.complianceBadgeRow}>
+              <ShieldCheckIcon size={16} color={PALETTE.accent} />
+              <Text style={styles.complianceText}>
+                KYC/AML Verified & Fully Compliant Position
+              </Text>
+            </View>
+
+            <View style={styles.modalActionRow}>
+              <TouchableOpacity
+                style={styles.secondaryActionButton}
+                activeOpacity={0.8}
+                onPress={onDownloadDeed}
+                disabled={downloadingDeed}
+              >
+                {downloadingDeed ? (
+                  <ActivityIndicator size="small" color={PALETTE.textMain} />
+                ) : (
+                  <Text style={styles.secondaryActionText}>Download Deed</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </ScrollView>
+        </View>
       </View>
-    </View>
-  </Modal>
-);
+    </Modal>
+  );
+};
 
 const styles = StyleSheet.create({
   modalOverlay: {
