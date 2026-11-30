@@ -174,6 +174,7 @@ export const InvestmentFlowScreen = ({
 
   const mountedRef = useRef(true);
   const investmentIdRef = useRef<string | null>(null);
+  const txSubmittedRef = useRef(false);
   const submittingRef = useRef(false);
   const pollingGenerationRef = useRef(0);
   const webViewTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -273,7 +274,7 @@ export const InvestmentFlowScreen = ({
     property.minInvestment * 50,
   ];
 
-  const configuredWebHost = getNextJsHost();
+  const configuredWebHost = getConfiguredWebUrl() || 'http://localhost:3000';
 
   useEffect(() => {
     mountedRef.current = true;
@@ -317,15 +318,34 @@ export const InvestmentFlowScreen = ({
     }
   }, []);
 
+  const notifyBackendIntentFailed = useCallback(
+    async (investmentId: string | null, reason: string) => {
+      if (!isValidInvestmentId(investmentId) || txSubmittedRef.current) return;
+      try {
+        await investmentApi.failInvestmentIntent(investmentId, reason);
+      } catch (err) {
+        console.warn('⚠️ Failed to notify backend of failed intent:', err);
+      }
+    },
+    [],
+  );
+
   const failWebView = useCallback(
     (message: string) => {
       clearWebViewTimeout();
       setWebViewLoading(false);
       setIsWebViewVisible(false);
+      const pendingId = investmentIdRef.current;
       setSafeFlowState('FAILED');
       setSafeStatus(message);
+      void notifyBackendIntentFailed(pendingId, message);
     },
-    [clearWebViewTimeout, setSafeFlowState, setSafeStatus],
+    [
+      clearWebViewTimeout,
+      notifyBackendIntentFailed,
+      setSafeFlowState,
+      setSafeStatus,
+    ],
   );
 
   const startWebViewTimeout = useCallback(() => {
@@ -386,7 +406,8 @@ export const InvestmentFlowScreen = ({
           if (status === 'FAILED') {
             setSafeFlowState('FAILED');
             setSafeStatus(
-              response.message ||
+              response?.failureReason ||
+                response?.message ||
                 'Investment processing failed during backend verification.',
             );
             return;
@@ -418,6 +439,8 @@ export const InvestmentFlowScreen = ({
   );
 
   const startOnChainInvestment = useCallback(async () => {
+    const webHost = getNextJsHost();
+    txSubmittedRef.current = false;
     setSafeStatus('Generating secure transaction intent from Remzik...');
 
     const request = {
@@ -504,7 +527,7 @@ export const InvestmentFlowScreen = ({
       intent.expectedWalletAddress || fallbackWallet,
     );
 
-    let targetUrl = `${getNextJsHost()}/auth/sign?payload=${payload}&investmentId=${encodeURIComponent(
+    let targetUrl = `${webHost}/auth/sign?payload=${payload}&investmentId=${encodeURIComponent(
       intent.investmentId,
     )}&autoAuth=true`;
 
@@ -616,16 +639,22 @@ export const InvestmentFlowScreen = ({
         await startOffChainInvestment();
       }
     } catch (error) {
-      setSafeFlowState('FAILED');
-      setSafeStatus(
-        getErrorMessage(error, 'Failed to create investment request.'),
+      const message = getErrorMessage(
+        error,
+        'Failed to create investment request.',
       );
+      if (settlementMode === 'ON_CHAIN' && investmentIdRef.current) {
+        await notifyBackendIntentFailed(investmentIdRef.current, message);
+      }
+      setSafeFlowState('FAILED');
+      setSafeStatus(message);
     } finally {
       submittingRef.current = false;
     }
   }, [
     assetId,
     cancelPolling,
+    notifyBackendIntentFailed,
     numericAmount,
     settlementMode,
     setSafeFlowState,
@@ -673,6 +702,7 @@ export const InvestmentFlowScreen = ({
           }
 
           const txHash = data.txHash.trim();
+          txSubmittedRef.current = true;
           clearWebViewTimeout();
           setWebViewLoading(false);
           setIsWebViewVisible(false);
@@ -720,21 +750,28 @@ export const InvestmentFlowScreen = ({
     setWebViewLoading(false);
     setIsWebViewVisible(false);
 
-    if (isValidInvestmentId(investmentIdRef.current)) {
-      setSafeStatus(
-        'Signing session dismissed. The investment has not been confirmed.',
-      );
-    } else {
+    const pendingId = investmentIdRef.current;
+    if (isValidInvestmentId(pendingId) && !txSubmittedRef.current) {
+      const reason = 'Signing session dismissed before transaction submission.';
+      setSafeStatus(reason);
+      void notifyBackendIntentFailed(pendingId, reason);
+    } else if (!txSubmittedRef.current) {
       setSafeStatus('');
     }
 
     setSafeFlowState('IDLE');
-  }, [clearWebViewTimeout, setSafeFlowState, setSafeStatus]);
+  }, [
+    clearWebViewTimeout,
+    notifyBackendIntentFailed,
+    setSafeFlowState,
+    setSafeStatus,
+  ]);
 
   const handleRetry = useCallback(() => {
     clearWebViewTimeout();
     cancelPolling();
     investmentIdRef.current = null;
+    txSubmittedRef.current = false;
     setWebViewLoading(false);
     setIsWebViewVisible(false);
     setWebViewUrl('');

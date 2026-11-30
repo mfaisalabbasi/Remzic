@@ -9,6 +9,9 @@ import {
   StatusBar,
   Share,
   ActivityIndicator,
+  Modal,
+  TextInput,
+  FlatList,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
@@ -24,9 +27,12 @@ import { AssetContractsDocs } from '../../components/asset/AssetContractsDocs';
 const PALETTE = {
   bg: '#080C0A',
   cardBg: '#111816',
+  cardElevated: '#151F1C',
   textMain: '#F9FAFB',
   textMuted: '#9CA3AF',
   accent: '#34D399',
+  accentSoft: 'rgba(52, 211, 153, 0.11)',
+  accentBorder: 'rgba(52, 211, 153, 0.55)',
   accentText: '#053121',
   border: 'rgba(52, 211, 153, 0.15)',
 };
@@ -59,6 +65,12 @@ export const AssetDetails = ({
   const [tokenCount, setTokenCount] = useState<number>(1);
   const [loading, setLoading] = useState<boolean>(false);
 
+  const [trancheModalVisible, setTrancheModalVisible] = useState(false);
+  const [trancheSearch, setTrancheSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'DRAFT'>(
+    'ALL',
+  );
+
   const initialParamProperty = route?.params?.property || {};
   const assetId = initialParamProperty.id || route?.params?.assetId;
   const initialProductId =
@@ -88,18 +100,11 @@ export const AssetDetails = ({
               ? (response as any).products
               : [];
             if (list.length > 0) {
+              const requestedId = selectedProductId || initialProductId;
               const matched =
-                list.find(
-                  p =>
-                    String(p.id) ===
-                    String(selectedProductId || initialProductId),
-                ) ||
-                list.find(
-                  p =>
-                    String(p?.offeringStatus || '').toUpperCase() ===
-                      'ACTIVE' || Boolean(p?.tokenAddress),
-                ) ||
-                list[0];
+                (requestedId
+                  ? list.find(p => String(p.id) === String(requestedId))
+                  : undefined) || list[0];
               if (matched?.id) {
                 setSelectedProductId(String(matched.id));
               }
@@ -123,15 +128,50 @@ export const AssetDetails = ({
     [assetData?.products],
   );
 
-  const activeProduct = useMemo(
+  const indexedProducts = useMemo(
     () =>
-      products.find(p => String(p.id) === String(selectedProductId)) ||
-      products[0] ||
-      null,
-    [products, selectedProductId],
+      products.map((prod, index) => {
+        const title =
+          prod.productName || prod.offeringStructure || `Tranche #${index + 1}`;
+        const structure = prod.offeringStructure || 'Structured Product';
+        const status = String(prod.offeringStatus || 'ACTIVE').toUpperCase();
+        return {
+          ...prod,
+          _index: index,
+          _title: title,
+          _structure: structure,
+          _status: status,
+        };
+      }),
+    [products],
   );
 
+  const activeEntry = useMemo(
+    () =>
+      indexedProducts.find(p => String(p.id) === String(selectedProductId)) ||
+      indexedProducts[0] ||
+      null,
+    [indexedProducts, selectedProductId],
+  );
+
+  const activeProduct = activeEntry || null;
   const resolvedProductId = activeProduct?.id || selectedProductId || null;
+
+  const filteredProducts = useMemo(() => {
+    const q = trancheSearch.trim().toLowerCase();
+    return indexedProducts.filter(item => {
+      if (statusFilter !== 'ALL' && item._status !== statusFilter) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        item._title.toLowerCase().includes(q) ||
+        item._structure.toLowerCase().includes(q) ||
+        `tranche ${item._index + 1}`.includes(q) ||
+        `tranche #${item._index + 1}`.includes(q)
+      );
+    });
+  }, [indexedProducts, trancheSearch, statusFilter]);
 
   const unitPrice = Number(
     activeProduct?.unitPrice ?? assetData.unitPrice ?? 10,
@@ -172,10 +212,16 @@ export const AssetDetails = ({
     activeProduct?.rentalIncome ?? assetData.rentalIncome ?? 85000,
   );
 
+  const activeTrancheTitle = activeEntry?._title || 'Tranche #1';
+  const activeStructureLabel = activeEntry?._structure || 'Structured Product';
+  const activeOfferingStatus = activeEntry?._status || 'ACTIVE';
+  const activeTrancheNumber = (activeEntry?._index ?? 0) + 1;
+
   const property = {
     id: assetData.id || assetId || 'asset-default-id',
     productId: resolvedProductId,
     selectedProductId: resolvedProductId,
+    trancheName: activeTrancheTitle,
     activeProduct,
     products,
     title: assetData.title || 'Institutional RWA Asset',
@@ -253,6 +299,13 @@ export const AssetDetails = ({
     }
   };
 
+  const handleSelectTranche = (id: string) => {
+    setSelectedProductId(String(id));
+    setActiveImageIndex(0);
+    setTrancheModalVisible(false);
+    setTrancheSearch('');
+  };
+
   if (loading && !assetData.title) {
     return (
       <View
@@ -293,45 +346,73 @@ export const AssetDetails = ({
         <View style={styles.bodyContainer}>
           {products.length > 0 && (
             <View style={styles.trancheSelectorCard}>
-              <Text style={styles.trancheLabelTitle}>
-                SELECT INVESTMENT TRANCHE
-              </Text>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.trancheChipsRow}
+              <View style={styles.trancheHeaderRow}>
+                <Text style={styles.trancheLabelTitle}>
+                  INVESTMENT TRANCHE & STRUCTURE
+                </Text>
+                <TouchableOpacity
+                  style={styles.changeTrancheBtn}
+                  onPress={() => setTrancheModalVisible(true)}
+                  activeOpacity={0.85}
+                >
+                  <Text style={styles.changeTrancheBtnText}>
+                    {products.length > 1
+                      ? `Browse (${products.length})`
+                      : 'Details'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              <TouchableOpacity
+                style={styles.activeTrancheBox}
+                onPress={() => {
+                  if (products.length > 1) setTrancheModalVisible(true);
+                }}
+                activeOpacity={products.length > 1 ? 0.85 : 1}
               >
-                {products.map((prod, idx) => {
-                  const isSelected =
-                    String(prod.id) === String(resolvedProductId);
-                  const label =
-                    prod.productName ||
-                    prod.offeringStructure ||
-                    `Tranche #${idx + 1}`;
-                  return (
-                    <TouchableOpacity
-                      key={prod.id || idx}
-                      style={[
-                        styles.trancheChip,
-                        isSelected && styles.trancheChipActive,
-                      ]}
-                      onPress={() => {
-                        setSelectedProductId(String(prod.id));
-                        setActiveImageIndex(0);
-                      }}
-                    >
-                      <Text
-                        style={[
-                          styles.trancheChipText,
-                          isSelected && styles.trancheChipTextActive,
-                        ]}
-                      >
-                        {label}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
+                <View style={styles.trancheCardTopRow}>
+                  <View style={styles.trancheBadgeGroup}>
+                    <Text style={styles.trancheIndexBadgeActive}>
+                      TRANCHE {activeTrancheNumber} OF {products.length}
+                    </Text>
+                    <View style={styles.selectedTagPill}>
+                      <Text style={styles.selectedTagText}>ACTIVE CHOICE</Text>
+                    </View>
+                  </View>
+                  <Text style={styles.trancheMiniStatusActive}>
+                    {activeOfferingStatus}
+                  </Text>
+                </View>
+
+                <View style={styles.trancheCardMiddleRow}>
+                  <View style={styles.trancheTitleBlock}>
+                    <Text style={styles.trancheCardTitleActive}>
+                      {activeTrancheTitle}
+                    </Text>
+                    <Text style={styles.trancheStructureTextActive}>
+                      Structure: {activeStructureLabel}
+                    </Text>
+                  </View>
+
+                  <View style={styles.trancheYieldBadge}>
+                    <Text style={styles.trancheYieldValue}>
+                      {expectedYieldNum}%
+                    </Text>
+                    <Text style={styles.trancheYieldLabel}>APY</Text>
+                  </View>
+                </View>
+
+                <View style={styles.trancheMetaRow}>
+                  <Text style={styles.trancheMetaTextActive}>
+                    Unit Price: ${unitPrice.toLocaleString()}
+                  </Text>
+                  <Text style={styles.trancheMetaText}>
+                    {products.length > 1
+                      ? 'Tap to switch tranche'
+                      : 'Primary tranche'}
+                  </Text>
+                </View>
+              </TouchableOpacity>
             </View>
           )}
 
@@ -409,6 +490,155 @@ export const AssetDetails = ({
           </View>
         </TouchableOpacity>
       </View>
+
+      <Modal
+        visible={trancheModalVisible}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setTrancheModalVisible(false)}
+      >
+        <View
+          style={[
+            styles.modalContainer,
+            { paddingTop: Math.max(insets.top, 16) },
+          ]}
+        >
+          <View style={styles.modalHeader}>
+            <View>
+              <Text style={styles.modalTitle}>Select Tranche & Structure</Text>
+              <Text style={styles.modalSubtitle}>
+                {filteredProducts.length} of {indexedProducts.length} tranches
+              </Text>
+            </View>
+            <TouchableOpacity
+              style={styles.modalCloseBtn}
+              onPress={() => setTrancheModalVisible(false)}
+            >
+              <Text style={styles.modalCloseText}>Done</Text>
+            </TouchableOpacity>
+          </View>
+
+          <TextInput
+            value={trancheSearch}
+            onChangeText={setTrancheSearch}
+            placeholder="Search tranche #, name, or structure..."
+            placeholderTextColor={PALETTE.textMuted}
+            style={styles.searchInput}
+          />
+
+          <View style={styles.filterRow}>
+            {(['ALL', 'ACTIVE', 'DRAFT'] as const).map(tab => {
+              const active = statusFilter === tab;
+              return (
+                <TouchableOpacity
+                  key={tab}
+                  style={[styles.filterChip, active && styles.filterChipActive]}
+                  onPress={() => setStatusFilter(tab)}
+                >
+                  <Text
+                    style={[
+                      styles.filterChipText,
+                      active && styles.filterChipTextActive,
+                    ]}
+                  >
+                    {tab}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          <FlatList
+            data={filteredProducts}
+            keyExtractor={(item, idx) => String(item.id || idx)}
+            contentContainerStyle={[
+              styles.modalListContent,
+              { paddingBottom: Math.max(insets.bottom, 24) },
+            ]}
+            showsVerticalScrollIndicator={false}
+            renderItem={({ item }) => {
+              const isSelected = String(item.id) === String(resolvedProductId);
+              const prodYield = Number(item.expectedYield ?? expectedYieldNum);
+              const prodPrice = Number(item.unitPrice ?? unitPrice);
+              const isActive = item._status === 'ACTIVE';
+
+              return (
+                <TouchableOpacity
+                  style={[
+                    styles.modalTrancheCard,
+                    isSelected && styles.trancheOptionCardActive,
+                  ]}
+                  onPress={() => handleSelectTranche(item.id)}
+                  activeOpacity={0.85}
+                >
+                  <View style={styles.trancheCardTopRow}>
+                    <View style={styles.trancheBadgeGroup}>
+                      <Text
+                        style={[
+                          styles.trancheIndexBadge,
+                          isSelected && styles.trancheIndexBadgeActive,
+                        ]}
+                      >
+                        TRANCHE {item._index + 1}
+                      </Text>
+                      {isSelected && (
+                        <View style={styles.selectedTagPill}>
+                          <Text style={styles.selectedTagText}>SELECTED</Text>
+                        </View>
+                      )}
+                    </View>
+                    <Text
+                      style={[
+                        styles.trancheMiniStatus,
+                        isActive && styles.trancheMiniStatusActive,
+                      ]}
+                    >
+                      {item._status}
+                    </Text>
+                  </View>
+
+                  <View style={styles.trancheCardMiddleRow}>
+                    <View style={styles.trancheTitleBlock}>
+                      <Text
+                        numberOfLines={1}
+                        style={[
+                          styles.trancheCardTitle,
+                          isSelected && styles.trancheCardTitleActive,
+                        ]}
+                      >
+                        {item._title}
+                      </Text>
+                      <Text
+                        numberOfLines={1}
+                        style={[
+                          styles.trancheStructureText,
+                          isSelected && styles.trancheStructureTextActive,
+                        ]}
+                      >
+                        Structure: {item._structure}
+                      </Text>
+                    </View>
+
+                    <View style={styles.trancheYieldBadge}>
+                      <Text style={styles.trancheYieldValue}>{prodYield}%</Text>
+                      <Text style={styles.trancheYieldLabel}>APY</Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.trancheMetaRow}>
+                    <Text style={styles.trancheMetaTextActive}>
+                      Unit Price: ${prodPrice.toLocaleString()}
+                    </Text>
+                    <Text style={styles.trancheMetaText}>
+                      {isSelected ? 'Currently selected' : 'Select'}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+              );
+            }}
+          />
+        </View>
+      </Modal>
     </View>
   );
 };
@@ -433,42 +663,232 @@ const styles = StyleSheet.create({
   trancheSelectorCard: {
     marginBottom: 18,
     backgroundColor: PALETTE.cardBg,
-    borderRadius: 16,
-    padding: 12,
+    borderRadius: 18,
+    padding: 16,
     borderWidth: 1,
     borderColor: PALETTE.border,
   },
+  trancheHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
   trancheLabelTitle: {
+    color: PALETTE.textMuted,
+    fontSize: 10.5,
+    fontWeight: '800',
+    letterSpacing: 0.7,
+  },
+  changeTrancheBtn: {
+    backgroundColor: PALETTE.cardElevated,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: PALETTE.border,
+  },
+  changeTrancheBtnText: {
+    color: PALETTE.accent,
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  activeTrancheBox: {
+    width: '100%',
+    padding: 14,
+    borderRadius: 14,
+    backgroundColor: PALETTE.accentSoft,
+    borderWidth: 1,
+    borderColor: PALETTE.accentBorder,
+  },
+  trancheOptionCardActive: {
+    backgroundColor: PALETTE.accentSoft,
+    borderColor: PALETTE.accentBorder,
+  },
+  trancheCardTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  trancheBadgeGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  trancheIndexBadge: {
+    color: PALETTE.textMuted,
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+  },
+  trancheIndexBadgeActive: {
+    color: PALETTE.accent,
+  },
+  selectedTagPill: {
+    backgroundColor: PALETTE.accent,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  selectedTagText: {
+    color: PALETTE.accentText,
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 0.4,
+  },
+  trancheMiniStatus: {
     color: PALETTE.textMuted,
     fontSize: 10,
     fontWeight: '700',
-    letterSpacing: 0.6,
-    marginBottom: 8,
   },
-  trancheChipsRow: {
+  trancheMiniStatusActive: {
+    color: PALETTE.accent,
+  },
+  trancheCardMiddleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    marginBottom: 10,
+  },
+  trancheTitleBlock: {
+    flex: 1,
+  },
+  trancheCardTitle: {
+    color: PALETTE.textMain,
+    fontSize: 14.5,
+    fontWeight: '700',
+    marginBottom: 3,
+  },
+  trancheCardTitleActive: {
+    color: '#FFFFFF',
+    fontWeight: '800',
+  },
+  trancheStructureText: {
+    color: PALETTE.textMuted,
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  trancheStructureTextActive: {
+    color: '#A7F3D0',
+    fontWeight: '600',
+  },
+  trancheYieldBadge: {
+    alignItems: 'flex-end',
+    backgroundColor: PALETTE.cardElevated,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: PALETTE.border,
+  },
+  trancheYieldValue: {
+    color: PALETTE.accent,
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  trancheYieldLabel: {
+    color: PALETTE.textMuted,
+    fontSize: 9,
+    fontWeight: '700',
+    letterSpacing: 0.4,
+  },
+  trancheMetaRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  trancheMetaText: {
+    color: PALETTE.textMuted,
+    fontSize: 11.5,
+    fontWeight: '600',
+  },
+  trancheMetaTextActive: {
+    color: PALETTE.textMain,
+    fontWeight: '700',
+  },
+  modalContainer: {
+    flex: 1,
+    backgroundColor: PALETTE.bg,
+    paddingHorizontal: 20,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+  },
+  modalTitle: {
+    color: PALETTE.textMain,
+    fontSize: 18,
+    fontWeight: '800',
+  },
+  modalSubtitle: {
+    color: PALETTE.textMuted,
+    fontSize: 12,
+    marginTop: 2,
+  },
+  modalCloseBtn: {
+    backgroundColor: PALETTE.accent,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 10,
+  },
+  modalCloseText: {
+    color: PALETTE.accentText,
+    fontSize: 12.5,
+    fontWeight: '800',
+  },
+  searchInput: {
+    backgroundColor: PALETTE.cardBg,
+    borderWidth: 1,
+    borderColor: PALETTE.border,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    color: PALETTE.textMain,
+    fontSize: 13.5,
+    marginBottom: 10,
+  },
+  filterRow: {
     flexDirection: 'row',
     gap: 8,
+    marginBottom: 12,
   },
-  trancheChip: {
+  filterChip: {
     paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 10,
-    backgroundColor: '#080C0A',
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: PALETTE.cardBg,
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.08)',
   },
-  trancheChipActive: {
-    backgroundColor: PALETTE.accent,
+  filterChipActive: {
+    backgroundColor: PALETTE.accentSoft,
     borderColor: PALETTE.accent,
   },
-  trancheChipText: {
+  filterChipText: {
     color: PALETTE.textMuted,
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '700',
   },
-  trancheChipTextActive: {
-    color: PALETTE.accentText,
-    fontWeight: '800',
+  filterChipTextActive: {
+    color: PALETTE.accent,
+  },
+  modalListContent: {
+    gap: 10,
+  },
+  modalTrancheCard: {
+    width: '100%',
+    padding: 14,
+    borderRadius: 14,
+    backgroundColor: PALETTE.cardBg,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
   },
   sectionContainer: { marginBottom: 24 },
   sectionTitle: {

@@ -3,6 +3,7 @@ import { apiClient } from './client';
 
 export interface InvestmentRequestDto {
   assetId: string;
+  productId?: string | null;
   amount: number;
   settlementMode?: 'OFF_CHAIN' | 'ON_CHAIN';
   walletAddress?: string;
@@ -11,13 +12,23 @@ export interface InvestmentRequestDto {
 export interface InvestmentIntentResponse {
   success: boolean;
   investmentId: string;
+  productId?: string | null;
   txPayload: {
     to: string;
     data: string;
     value?: string;
     chainId?: number;
   };
+  approvalPayload?: {
+    to: string;
+    data: string;
+    value?: string;
+    chainId?: number;
+  } | null;
   expectedWalletAddress?: string;
+  expectedStablecoinAddress?: string;
+  expectedStablecoinAmount?: string;
+  expectedTokenAmount?: string;
 }
 
 export interface TransactionVerificationResponse {
@@ -48,6 +59,18 @@ export const investmentApi = {
     return response.data;
   },
 
+  failInvestmentIntent: async (
+    investmentId: string,
+    reason?: string,
+  ): Promise<{ success: boolean; investmentId: string; status: string }> => {
+    const response = await apiClient.post(`/investments/${investmentId}/fail`, {
+      reason:
+        reason ||
+        'On-chain investment cancelled or failed before confirmation.',
+    });
+    return response.data;
+  },
+
   createInvestment: async (data: any) => {
     const response = await apiClient.post('/investments', data);
     return response.data;
@@ -64,7 +87,6 @@ export const investmentApi = {
         '⚠️ [API] Failed to fetch /investments/me, returning fallback array:',
         error?.message,
       );
-      // Fallback empty or mock array so dashboard doesn't stall
       return [];
     }
   },
