@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -20,7 +20,9 @@ import {
 } from '@react-native-documents/picker';
 import { Colors } from '../../theme/colors';
 
-// --- Dedicated Inline SVG Icons for Security Center ---
+const API_BASE_URL =
+  process.env.EXPO_PUBLIC_API_URL || 'http://localhost:4000/api';
+
 const ShieldCheckIcon = ({ size = 24, color = Colors.accent }) => (
   <Svg
     width={size}
@@ -106,7 +108,6 @@ interface RecoveryRequest {
 export const WalletRecoveryScreen = ({ navigation }: { navigation: any }) => {
   const insets = useSafeAreaInsets();
 
-  // Backend sync states
   const [loading, setLoading] = useState(true);
   const [activeRequest, setActiveRequest] = useState<RecoveryRequest | null>(
     null,
@@ -114,7 +115,6 @@ export const WalletRecoveryScreen = ({ navigation }: { navigation: any }) => {
   const [isInitializing, setIsInitializing] = useState(false);
   const [isSubmittingKYC, setIsSubmittingKYC] = useState(false);
 
-  // UI Flow navigation states
   const [step, setStep] = useState<
     'overview' | 'modal' | 'kyc' | 'biometric' | 'submitted' | 'active_status'
   >('overview');
@@ -122,7 +122,6 @@ export const WalletRecoveryScreen = ({ navigation }: { navigation: any }) => {
   const [documentType, setDocumentType] = useState('PASSPORT');
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
 
-  // File attachments state for Multipart FormData
   const [documentFile, setDocumentFile] = useState<any>(null);
   const [selfieFile, setSelfieFile] = useState<any>(null);
 
@@ -133,37 +132,41 @@ export const WalletRecoveryScreen = ({ navigation }: { navigation: any }) => {
     { label: 'Residence Visa / Iqama', value: 'IQAMA' },
   ];
 
-  // Fetch initial status from backend on mount
-  useEffect(() => {
-    fetchRecoveryStatus();
-  }, []);
+  const getAuthHeaders = async (
+    includeJson = true,
+  ): Promise<Record<string, string>> => {
+    const headers: Record<string, string> = {};
+    if (includeJson) {
+      headers['Content-Type'] = 'application/json';
+    }
+    // Attach stored bearer token if your mobile auth flow uses Authorization header:
+    // const token = await getStoredAccessToken();
+    // if (token) headers['Authorization'] = `Bearer ${token}`;
+    return headers;
+  };
 
-  const fetchRecoveryStatus = async () => {
+  const fetchRecoveryStatus = useCallback(async () => {
     try {
       setLoading(true);
-      const res = await fetch(
-        `${
-          // process.env.EXPO_PUBLIC_API_URL ||
-          'http://localhost:4000/api'
-        }/recovery/status`,
-        {
-          method: 'GET',
-          headers: { 'Content-Type': 'application/json' },
-          // credentials: 'include', // Uncomment if using cookie-based authentication
-        },
-      );
+      const headers = await getAuthHeaders(true);
+      const res = await fetch(`${API_BASE_URL}/recovery/status`, {
+        method: 'GET',
+        headers,
+      });
 
       if (res.ok) {
         const data = await res.json();
-        const req = data?.request || null;
+        const req =
+          data?.request || (Array.isArray(data) ? data[0] : null) || null;
+        setActiveRequest(req);
         if (req) {
-          setActiveRequest(req);
-          // If request exists and needs documents or is under review, route accordingly
           if (req.status === 'PENDING_DOCUMENTS') {
             setStep('kyc');
           } else {
             setStep('active_status');
           }
+        } else {
+          setStep('overview');
         }
       }
     } catch (err) {
@@ -171,27 +174,23 @@ export const WalletRecoveryScreen = ({ navigation }: { navigation: any }) => {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  // Step 1: Initialize Recovery Request (POST /recovery/request)
+  useEffect(() => {
+    fetchRecoveryStatus();
+  }, [fetchRecoveryStatus]);
+
   const handleStartRecovery = async () => {
     try {
       setIsInitializing(true);
-      const res = await fetch(
-        `${
-          // process.env.EXPO_PUBLIC_API_URL ||
-          'http://localhost:4000/api'
-        }/recovery/request`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            reason: 'Loss of device/privy access',
-            oldWallet: 'dummy',
-            newWallet: 'dummy',
-          }),
-        },
-      );
+      const headers = await getAuthHeaders(true);
+      const res = await fetch(`${API_BASE_URL}/recovery/request`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          reason: 'Loss of device/privy access',
+        }),
+      });
 
       const data = await res.json();
       if (!res.ok) {
@@ -213,7 +212,6 @@ export const WalletRecoveryScreen = ({ navigation }: { navigation: any }) => {
     }
   };
 
-  // Pick Document File
   const handlePickDocument = async () => {
     try {
       const [result] = await pick({
@@ -235,7 +233,6 @@ export const WalletRecoveryScreen = ({ navigation }: { navigation: any }) => {
     }
   };
 
-  // Pick Biometric Selfie File
   const handlePickSelfie = async () => {
     try {
       const [result] = await pick({
@@ -257,7 +254,6 @@ export const WalletRecoveryScreen = ({ navigation }: { navigation: any }) => {
     }
   };
 
-  // Step 2 & 3: Submit Verification Package via Multipart FormData (POST /recovery/verification)
   const handleSubmitVerification = async () => {
     if (!activeRequest?.id) {
       Alert.alert('Error', 'No active recovery request session found.');
@@ -286,19 +282,12 @@ export const WalletRecoveryScreen = ({ navigation }: { navigation: any }) => {
         } as any);
       }
 
-      const res = await fetch(
-        `${
-          // process.env.EXPO_PUBLIC_API_URL ||
-          'http://localhost:4000/api'
-        }/recovery/verification`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'multipart/form-data',
-          },
-          body: formData,
-        },
-      );
+      const headers = await getAuthHeaders(false);
+      const res = await fetch(`${API_BASE_URL}/recovery/verification`, {
+        method: 'POST',
+        headers,
+        body: formData,
+      });
 
       const result = await res.json();
       if (!res.ok) {
@@ -338,7 +327,6 @@ export const WalletRecoveryScreen = ({ navigation }: { navigation: any }) => {
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <StatusBar barStyle="light-content" />
 
-      {/* Header Bar */}
       <View style={styles.header}>
         <TouchableOpacity
           onPress={() => navigation.goBack()}
@@ -355,7 +343,6 @@ export const WalletRecoveryScreen = ({ navigation }: { navigation: any }) => {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {/* --- STATE 1: IDLE / OVERVIEW CARD --- */}
         {step === 'overview' && !activeRequest && (
           <View style={styles.recoveryCard}>
             <View style={styles.cardGlow} />
@@ -396,7 +383,6 @@ export const WalletRecoveryScreen = ({ navigation }: { navigation: any }) => {
           </View>
         )}
 
-        {/* --- STATE 2: ACTIVE RECOVERY STATUS & TIMELINE VIEW --- */}
         {(step === 'active_status' ||
           (activeRequest && step === 'overview')) && (
           <View style={styles.recoveryCard}>
@@ -416,26 +402,32 @@ export const WalletRecoveryScreen = ({ navigation }: { navigation: any }) => {
               </View>
             </View>
 
-            {/* Timeline Progress */}
             <View style={styles.timelineContainer}>
               <TimelineStep
                 title="Docs"
                 active={activeRequest?.status === 'PENDING_DOCUMENTS'}
-                passed={['UNDER_REVIEW', 'APPROVED', 'COMPLETED'].includes(
-                  activeRequest?.status || '',
-                )}
+                passed={[
+                  'UNDER_REVIEW',
+                  'APPROVED',
+                  'PROCESSING_BLOCKCHAIN',
+                  'COMPLETED',
+                ].includes(activeRequest?.status || '')}
               />
               <TimelineStep
                 title="Review"
                 active={activeRequest?.status === 'UNDER_REVIEW'}
-                passed={['APPROVED', 'COMPLETED'].includes(
-                  activeRequest?.status || '',
-                )}
+                passed={[
+                  'APPROVED',
+                  'PROCESSING_BLOCKCHAIN',
+                  'COMPLETED',
+                ].includes(activeRequest?.status || '')}
               />
               <TimelineStep
                 title="Approved"
                 active={activeRequest?.status === 'APPROVED'}
-                passed={activeRequest?.status === 'COMPLETED'}
+                passed={['PROCESSING_BLOCKCHAIN', 'COMPLETED'].includes(
+                  activeRequest?.status || '',
+                )}
               />
               <TimelineStep
                 title="Completed"
@@ -465,10 +457,21 @@ export const WalletRecoveryScreen = ({ navigation }: { navigation: any }) => {
                 </Text>
               </TouchableOpacity>
             )}
+
+            {activeRequest?.status === 'REJECTED' && (
+              <TouchableOpacity
+                style={styles.primaryButton}
+                activeOpacity={0.85}
+                onPress={() => setStep('modal')}
+              >
+                <Text style={styles.primaryButtonText}>
+                  Start New Recovery Request
+                </Text>
+              </TouchableOpacity>
+            )}
           </View>
         )}
 
-        {/* --- STATE 3: WARNING CONFIRMATION MODAL --- */}
         {step === 'modal' && (
           <View style={styles.recoveryCard}>
             <View style={styles.cardGlow} />
@@ -511,7 +514,6 @@ export const WalletRecoveryScreen = ({ navigation }: { navigation: any }) => {
           </View>
         )}
 
-        {/* --- STATE 4: KYC DOCUMENT UPLOAD FORM --- */}
         {step === 'kyc' && (
           <View style={styles.recoveryCard}>
             <View style={styles.cardGlow} />
@@ -584,7 +586,6 @@ export const WalletRecoveryScreen = ({ navigation }: { navigation: any }) => {
           </View>
         )}
 
-        {/* --- STATE 5: BIOMETRIC / SELFIE STEP --- */}
         {step === 'biometric' && (
           <View style={styles.recoveryCard}>
             <View style={styles.cardGlow} />
@@ -645,7 +646,6 @@ export const WalletRecoveryScreen = ({ navigation }: { navigation: any }) => {
           </View>
         )}
 
-        {/* --- STATE 6: SUBMITTED SUCCESS VIEW --- */}
         {step === 'submitted' && (
           <View style={styles.recoveryCard}>
             <View style={styles.cardGlow} />
@@ -688,7 +688,6 @@ export const WalletRecoveryScreen = ({ navigation }: { navigation: any }) => {
         )}
       </ScrollView>
 
-      {/* Document Selection Bottom Modal */}
       <Modal
         visible={isDropdownOpen}
         transparent={true}
@@ -738,7 +737,6 @@ export const WalletRecoveryScreen = ({ navigation }: { navigation: any }) => {
   );
 };
 
-// Helper Timeline Step Subcomponent
 const TimelineStep = ({ title, active, passed, isLast = false }: any) => (
   <View style={styles.timelineStepContainer}>
     <View
@@ -1045,32 +1043,32 @@ const styles = StyleSheet.create({
   timelineLinePassed: { backgroundColor: '#34D399' },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(3, 16, 11, 0.8)',
+    backgroundColor: 'rgba(0, 0, 0, 0.65)',
     justifyContent: 'flex-end',
   },
   modalContentContainer: {
     backgroundColor: '#061A12',
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    padding: 24,
-    borderWidth: 1,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 20,
+    paddingBottom: 34,
+    borderTopWidth: 1,
     borderColor: 'rgba(16, 185, 129, 0.25)',
-    paddingBottom: 40,
-    gap: 12,
+    gap: 10,
   },
   modalIndicatorBar: {
     width: 40,
     height: 4,
     borderRadius: 2,
-    backgroundColor: 'rgba(16, 185, 129, 0.3)',
+    backgroundColor: 'rgba(16, 185, 129, 0.35)',
     alignSelf: 'center',
-    marginBottom: 8,
+    marginBottom: 6,
   },
   modalHeaderTitle: {
     color: '#F0FDF4',
     fontSize: 16,
-    fontWeight: '800',
-    marginBottom: 8,
+    fontWeight: '700',
+    marginBottom: 6,
   },
   modalOptionItem: {
     flexDirection: 'row',
@@ -1081,13 +1079,12 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: '#082017',
     borderWidth: 1,
-    borderColor: 'rgba(16, 185, 129, 0.1)',
-    marginBottom: 8,
+    borderColor: 'rgba(16, 185, 129, 0.15)',
   },
   modalOptionActive: {
-    borderColor: 'rgba(16, 185, 129, 0.4)',
-    backgroundColor: 'rgba(16, 185, 129, 0.08)',
+    borderColor: Colors.accent,
+    backgroundColor: 'rgba(16, 185, 129, 0.12)',
   },
-  modalOptionText: { color: '#A7F3D0', fontSize: 14, fontWeight: '600' },
+  modalOptionText: { color: '#A7F3D0', fontSize: 13, fontWeight: '600' },
   modalOptionTextActive: { color: '#F0FDF4', fontWeight: '700' },
 });
