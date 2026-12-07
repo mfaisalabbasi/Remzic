@@ -17,7 +17,6 @@ export const SplashScreen = ({ onFinish }: { onFinish: () => void }) => {
   const scaleAnim = useRef(new Animated.Value(0.9)).current;
 
   useEffect(() => {
-    // Entrance animation
     Animated.parallel([
       Animated.timing(fadeAnim, {
         toValue: 1,
@@ -32,7 +31,6 @@ export const SplashScreen = ({ onFinish }: { onFinish: () => void }) => {
       }),
     ]).start();
 
-    // Timer simulation for initial setup (Token check, DB init, etc.)
     const timer = setTimeout(() => {
       Animated.timing(fadeAnim, {
         toValue: 0,
@@ -55,7 +53,6 @@ export const SplashScreen = ({ onFinish }: { onFinish: () => void }) => {
     >
       <StatusBar barStyle="light-content" />
 
-      {/* Ambient Background Glow Layer */}
       <View style={styles.ambientGlowContainer} pointerEvents="none">
         <View style={styles.glowOrbPrimary} />
       </View>
@@ -69,22 +66,23 @@ export const SplashScreen = ({ onFinish }: { onFinish: () => void }) => {
           },
         ]}
       >
-        {/* Brand Logo Box */}
         <View style={styles.logoBox}>
           <View style={styles.logoInnerGlow} />
           <Text style={styles.logoText}>R</Text>
         </View>
 
-        <Text style={styles.brandTitle}>REMZIK</Text>
-        <Text style={styles.brandSubtitle}>Real-World Asset Protocol</Text>
+        <Text style={styles.brandTitle}>REMZIC</Text>
+        <Text style={styles.brandSubtitle}>
+          Real-World Asset Infrastructure
+        </Text>
       </Animated.View>
 
       <View style={styles.footerContainer}>
         <View style={styles.securityBadge}>
           <View style={styles.liveDot} />
-          <Text style={styles.securityText}>Secured & Encrypted</Text>
+          <Text style={styles.securityText}>Role-Based Access &amp; Audit</Text>
         </View>
-        <Text style={styles.versionText}>v1.0.0-institutional</Text>
+        <Text style={styles.versionText}>v1.0.0</Text>
       </View>
     </View>
   );
@@ -157,7 +155,7 @@ const styles = StyleSheet.create({
   },
   brandSubtitle: {
     color: '#94A3B8',
-    fontSize: 13,
+    fontSize: 12.5,
     fontWeight: '600',
     letterSpacing: 1,
     textTransform: 'uppercase',

@@ -20,63 +20,61 @@ export const WelcomeScreen = ({ navigation }: { navigation: any }) => {
     >
       <StatusBar barStyle="light-content" />
 
-      {/* Ambient Background Glow Layer */}
       <View style={styles.ambientGlowContainer} pointerEvents="none">
         <View style={styles.glowOrbPrimary} />
         <View style={styles.glowOrbSecondary} />
       </View>
 
-      {/* Top Brand Section */}
       <View style={styles.brandContainer}>
         <View style={styles.logoBox}>
           <View style={styles.logoInnerGlow} />
           <Text style={styles.logoText}>R</Text>
         </View>
-        <Text style={styles.brandTitle}>REMZIK</Text>
+        <Text style={styles.brandTitle}>REMZIC</Text>
         <Text style={styles.brandSubtitle}>
-          Institutional-Grade RWA Protocol
+          Islamic Finance • RWA Infrastructure
         </Text>
       </View>
 
-      {/* Hero Glassmorphic Card Preview */}
       <View style={styles.heroCard}>
         <View style={styles.heroCardHeaderRow}>
           <View style={styles.liveIndicatorBadge}>
             <View style={styles.liveDot} />
-            <Text style={styles.liveIndicatorText}>Secured & Regulated</Text>
+            <Text style={styles.liveIndicatorText}>Institutional B2B2C</Text>
           </View>
           <View style={styles.badgeContainer}>
             <Text style={styles.badgeText}>🛡️</Text>
           </View>
         </View>
 
-        <Text style={styles.heroHeading}>Real Estate & Real-World Assets</Text>
+        <Text style={styles.heroHeading}>
+          Real Estate &amp; Real-World Assets
+        </Text>
         <Text style={styles.heroDesc}>
-          Direct fractional ownership in high-yield global assets, fully
-          tokenized on-chain via ERC-3643 with Shariah compliance.
+          Infrastructure connecting asset originators, licensed financial
+          institutions, and eligible investors under Islamic finance principles.
         </Text>
 
         <View style={styles.metricsRow}>
           <View>
-            <Text style={styles.metricLabel}>Avg. Target Yield</Text>
-            <Text style={styles.metricValue}>8.4% - 11.2%</Text>
+            <Text style={styles.metricLabel}>Initial Focus</Text>
+            <Text style={styles.metricValue}>Real Estate</Text>
           </View>
           <View style={styles.metricDividerVertical} />
           <View style={styles.metricAlignRight}>
-            <Text style={styles.metricLabel}>Asset Standard</Text>
-            <Text style={styles.metricValue}>ERC-3643 RWA</Text>
+            <Text style={styles.metricLabel}>Governance Model</Text>
+            <Text style={styles.metricValue}>Product-Level Shariah</Text>
           </View>
         </View>
       </View>
 
-      {/* Action Buttons Hub */}
       <View style={styles.actionContainer}>
         <TouchableOpacity
           style={styles.primaryButton}
           onPress={() => navigation.navigate('OnboardingCarousel')}
           activeOpacity={0.85}
         >
-          <Text style={styles.primaryButtonText}>Get Started</Text>
+          <Text style={styles.primaryButtonText}>Platform Overview</Text>
           <View style={styles.arrowIconCircle}>
             <Text style={styles.arrowText}>→</Text>
           </View>
@@ -87,11 +85,11 @@ export const WelcomeScreen = ({ navigation }: { navigation: any }) => {
           onPress={() => navigation.navigate('Login')}
           activeOpacity={0.75}
         >
-          <Text style={styles.secondaryButtonText}>Log In to Account</Text>
+          <Text style={styles.secondaryButtonText}>Authorized Sign In</Text>
         </TouchableOpacity>
 
         <Text style={styles.footerSecurityNote}>
-          Secured with institutional MPC cryptographic custody
+          Access subject to eligibility, role authorization &amp; local rules
         </Text>
       </View>
     </View>

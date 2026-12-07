@@ -17,30 +17,30 @@ const { width } = Dimensions.get('window');
 const slides = [
   {
     id: '1',
-    title: 'Real Assets. Real Ownership.',
-    subtitle: 'Shariah-Compliant RWA',
+    title: 'Real-World Asset Focus',
+    subtitle: 'Islamic Finance Principles',
     description:
-      'Invest in premium, vetted real estate properties with absolute legal ownership and total transparency.',
-    badge: 'SECURE & VERIFIED',
-    metric: '100% Asset-Backed',
+      'Designed around real estate opportunities evaluated by authorized institutions and structured with product-level Shariah review.',
+    badge: 'B2B2C INFRASTRUCTURE',
+    metric: 'Real Estate First',
   },
   {
     id: '2',
-    title: 'Earn Consistent Yields',
-    subtitle: 'Automated Distributions',
+    title: 'Lifecycle Administration',
+    subtitle: 'Tranches, Records & Reporting',
     description:
-      'Receive regular rental income and capital appreciation directly into your portfolio dashboard.',
-    badge: 'STABLE RETURNS',
-    metric: '8.4% - 11.2% APY',
+      'Supports tranche configuration, ownership records, distribution workflows, reconciliation, and audit trails for participating institutions.',
+    badge: 'INSTITUTIONAL WORKFLOWS',
+    metric: 'Audit-Ready Ledger',
   },
   {
     id: '3',
-    title: 'Global Fintech Security',
-    subtitle: 'Web2 Speed, Web3 Trust',
+    title: 'Multi-Jurisdiction Architecture',
+    subtitle: 'Configurable Compliance & Rails',
     description:
-      'Powered by advanced institutional infrastructure, smart contract settlement, and bank-grade session protection.',
-    badge: 'INSTITUTIONAL GRADE',
-    metric: 'ERC-3643 Standard',
+      'Engineered for adaptable jurisdictional rules, role-based access controls, embedded wallets, and tokenization where legally permitted.',
+    badge: 'CONFIGURABLE PLATFORM',
+    metric: 'Role-Based RBAC',
   },
 ];
 
@@ -64,7 +64,7 @@ export const OnboardingCarousel = ({ navigation }: { navigation: any }) => {
         animated: true,
       });
     } else {
-      navigation.replace('Login', { mode: 'signup' });
+      navigation.replace('Login');
     }
   };
 
@@ -77,20 +77,18 @@ export const OnboardingCarousel = ({ navigation }: { navigation: any }) => {
     >
       <StatusBar barStyle="light-content" />
 
-      {/* Ambient Background Glow Layer */}
       <View style={styles.ambientGlowContainer} pointerEvents="none">
         <View style={styles.glowOrbPrimary} />
         <View style={styles.glowOrbSecondary} />
       </View>
 
-      {/* Top Header / Skip Option */}
       <View style={styles.header}>
         <View style={styles.logoBadge}>
           <View style={styles.logoInnerGlow} />
           <Text style={styles.logoText}>R</Text>
         </View>
         <TouchableOpacity
-          onPress={() => navigation.replace('Login', { mode: 'signup' })}
+          onPress={() => navigation.replace('Login')}
           activeOpacity={0.7}
           style={styles.skipButton}
         >
@@ -98,7 +96,6 @@ export const OnboardingCarousel = ({ navigation }: { navigation: any }) => {
         </TouchableOpacity>
       </View>
 
-      {/* Carousel Slider */}
       <FlatList
         ref={flatListRef}
         data={slides}
@@ -111,7 +108,6 @@ export const OnboardingCarousel = ({ navigation }: { navigation: any }) => {
         scrollEventThrottle={16}
         renderItem={({ item }) => (
           <View style={[styles.slide, { width }]} key={item.id}>
-            {/* Visual Abstract Card Mockup matching fintech standard */}
             <View style={styles.visualCard}>
               <View style={styles.cardHeaderRow}>
                 <View style={styles.cardBadgeContainer}>
@@ -119,7 +115,7 @@ export const OnboardingCarousel = ({ navigation }: { navigation: any }) => {
                 </View>
                 <View style={styles.liveIndicatorBadge}>
                   <View style={styles.liveDot} />
-                  <Text style={styles.liveIndicatorText}>Live Feed</Text>
+                  <Text style={styles.liveIndicatorText}>Platform Scope</Text>
                 </View>
               </View>
 
@@ -127,17 +123,16 @@ export const OnboardingCarousel = ({ navigation }: { navigation: any }) => {
                 <View style={styles.iconContainer}>
                   <Text style={styles.mockupSymbol}>🏛️</Text>
                 </View>
-                <Text style={styles.mockupTitle}>Remzik Protocol</Text>
+                <Text style={styles.mockupTitle}>Remzic</Text>
                 <Text style={styles.mockupSubtitle}>{item.subtitle}</Text>
               </View>
 
               <View style={styles.cardFooterMetric}>
-                <Text style={styles.metricTitleLabel}>Benchmark Indicator</Text>
+                <Text style={styles.metricTitleLabel}>Architecture Pillar</Text>
                 <Text style={styles.metricTitleValue}>{item.metric}</Text>
               </View>
             </View>
 
-            {/* Text Copy Section */}
             <View style={styles.textContainer}>
               <Text style={styles.title}>{item.title}</Text>
               <Text style={styles.description}>{item.description}</Text>
@@ -146,7 +141,6 @@ export const OnboardingCarousel = ({ navigation }: { navigation: any }) => {
         )}
       />
 
-      {/* Footer Controls (Pagination Dots & Next Button) */}
       <View style={styles.footer}>
         <View style={styles.pagination}>
           {slides.map((_, index) => (
@@ -166,7 +160,9 @@ export const OnboardingCarousel = ({ navigation }: { navigation: any }) => {
           activeOpacity={0.85}
         >
           <Text style={styles.primaryButtonText}>
-            {currentIndex === slides.length - 1 ? 'Get Started' : 'Continue'}
+            {currentIndex === slides.length - 1
+              ? 'Continue to Sign In'
+              : 'Continue'}
           </Text>
           <View style={styles.arrowIconCircle}>
             <Text style={styles.arrowText}>→</Text>
