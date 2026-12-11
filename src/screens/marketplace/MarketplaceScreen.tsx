@@ -56,6 +56,26 @@ const resolveTrancheTokenAddress = (record: any): string | undefined =>
   record?.asset?.tokenAddress ??
   undefined;
 
+const parseErrorInfo = (err: any): { status?: number; message: string } => {
+  const status =
+    err?.status ??
+    err?.statusCode ??
+    err?.response?.status ??
+    err?.data?.statusCode;
+
+  const rawMessage =
+    err?.response?.data?.message ??
+    err?.data?.message ??
+    err?.message ??
+    'Something went wrong.';
+
+  const message = Array.isArray(rawMessage)
+    ? rawMessage.join(', ')
+    : String(rawMessage);
+
+  return { status: typeof status === 'number' ? status : undefined, message };
+};
+
 export const MarketplaceScreen = ({ navigation }: { navigation: any }) => {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
@@ -88,6 +108,25 @@ export const MarketplaceScreen = ({ navigation }: { navigation: any }) => {
     (Platform.OS === 'android'
       ? 'http://10.0.2.2:4000/api'
       : 'http://localhost:4000/api');
+
+  const handleMarketActionError = useCallback(
+    (title: string, err: any, fallbackMessage: string) => {
+      const { status, message } = parseErrorInfo(err);
+      const isKycOrForbidden =
+        status === 403 ||
+        /\b(403|forbidden|kyc|whitelist|whitelisted|verification)\b/i.test(
+          message,
+        );
+
+      if (isKycOrForbidden) {
+        Alert.alert('KYC Not Approved', 'KYC not approved');
+        return;
+      }
+
+      Alert.alert(title, message || fallbackMessage);
+    },
+    [],
+  );
 
   const fetchMarketData = useCallback(async () => {
     try {
@@ -153,7 +192,11 @@ export const MarketplaceScreen = ({ navigation }: { navigation: any }) => {
               Alert.alert('Success', 'Trade finalized and funds released.');
               await fetchMarketData();
             } catch (err: any) {
-              Alert.alert('Error', err.message || 'Settlement failed.');
+              handleMarketActionError(
+                'Settlement Error',
+                err,
+                'Settlement failed.',
+              );
             } finally {
               setLoadingIds(prev => ({ ...prev, [tradeId]: false }));
             }
@@ -181,7 +224,11 @@ export const MarketplaceScreen = ({ navigation }: { navigation: any }) => {
               Alert.alert('Success', 'Dispute opened.');
               await fetchMarketData();
             } catch (err: any) {
-              Alert.alert('Error', err.message || 'Dispute submission failed.');
+              handleMarketActionError(
+                'Dispute Error',
+                err,
+                'Dispute submission failed.',
+              );
             } finally {
               setLoadingIds(prev => ({ ...prev, [tradeId]: false }));
             }
@@ -335,7 +382,11 @@ export const MarketplaceScreen = ({ navigation }: { navigation: any }) => {
       setIsModalVisible(false);
       setWebViewUrl(signUrl);
     } catch (err: any) {
-      Alert.alert('Listing Error', err.message);
+      handleMarketActionError(
+        'Listing Error',
+        err,
+        'Unable to prepare secondary market listing.',
+      );
     } finally {
       setSubmittingListing(false);
     }
@@ -425,7 +476,11 @@ export const MarketplaceScreen = ({ navigation }: { navigation: any }) => {
         }
         setActiveTradeId(null);
       }
-      Alert.alert('Execution Error', err.message);
+      handleMarketActionError(
+        'Execution Error',
+        err,
+        'Unable to start on-chain trade.',
+      );
     } finally {
       setLoading(false);
     }
@@ -449,13 +504,11 @@ export const MarketplaceScreen = ({ navigation }: { navigation: any }) => {
       setMarketTab('Trades');
       await fetchMarketData();
     } catch (err: any) {
-      const exactErrorMessage =
-        err?.response?.data?.message ||
-        err?.data?.message ||
-        err?.message ||
-        'Failed to execute escrow trade';
-
-      Alert.alert('Escrow Error', exactErrorMessage);
+      handleMarketActionError(
+        'Escrow Error',
+        err,
+        'Failed to execute escrow trade',
+      );
     } finally {
       setLoading(false);
     }
@@ -511,7 +564,7 @@ export const MarketplaceScreen = ({ navigation }: { navigation: any }) => {
 
             setWebViewUrl(signUrl);
           } catch (err: any) {
-            Alert.alert('Error', err.message);
+            handleMarketActionError('Error', err, 'Unable to cancel listing.');
             setLoading(false);
           }
         },
@@ -586,7 +639,11 @@ export const MarketplaceScreen = ({ navigation }: { navigation: any }) => {
         } catch {}
         setActiveTradeId(null);
       }
-      Alert.alert('Sync Error', err.message);
+      handleMarketActionError(
+        'Sync Error',
+        err,
+        'Failed to sync transaction status.',
+      );
       await fetchMarketData();
     } finally {
       setLoading(false);

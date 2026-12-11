@@ -1,5 +1,11 @@
 // src/screens/distributions/DistributionsScreen.tsx
-import React, { useState, useCallback, useMemo, useEffect } from 'react';
+import React, {
+  useState,
+  useCallback,
+  useMemo,
+  useEffect,
+  useRef,
+} from 'react';
 import {
   View,
   StyleSheet,
@@ -14,6 +20,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ethers } from 'ethers';
 
+import { CONFIG } from '../../config/constant';
 import { DistributionsHeader } from '../../components/distributions/DistributionsHeader';
 import { DistributionsVaultSummary } from '../../components/distributions/DistributionsVaultSummary';
 import { DistributionsPreferenceCard } from '../../components/distributions/DistributionsPreferenceCard';
@@ -82,6 +89,9 @@ export const DistributionsScreen = ({ navigation }: { navigation: any }) => {
   const [claimUrl, setClaimUrl] = useState<string>('');
   const [isCheckingClaim, setIsCheckingClaim] = useState<boolean>(false);
 
+  const activeClaimBatchRef = useRef<string | null>(null);
+  const activeClaimItemIdRef = useRef<string | null>(null);
+
   const [distributionMode, setDistributionMode] = useState<
     'OFF_CHAIN' | 'ON_CHAIN'
   >('OFF_CHAIN');
@@ -91,16 +101,31 @@ export const DistributionsScreen = ({ navigation }: { navigation: any }) => {
   const [isSavingPref, setIsSavingPref] = useState(false);
 
   const API_BASE_URL =
-    Platform.OS === 'android'
+    CONFIG?.API_URL ||
+    (Platform.OS === 'android'
       ? 'http://10.0.2.2:4000/api'
-      : 'http://localhost:4000/api';
-  const WEB_APP_BASE_URL = 'http://localhost:3000';
+      : 'http://localhost:4000/api');
+  const WEB_APP_BASE_URL =
+    CONFIG?.FRONTEND_URL ||
+    process.env.EXPO_PUBLIC_WEB_APP_URL ||
+    'http://localhost:3000';
+  const targetChainId = Number(
+    CONFIG?.TARGET_CHAIN_ID || process.env.EXPO_PUBLIC_TARGET_CHAIN_ID || 31337,
+  );
+
+  useEffect(() => {
+    const profileMode = user?.distributionMode || user?.user?.distributionMode;
+    if (profileMode === 'ON_CHAIN' || profileMode === 'OFF_CHAIN') {
+      setDistributionMode(profileMode);
+      setTempMode(profileMode);
+    }
+  }, [user]);
 
   const fetchDistributionsData = useCallback(async () => {
     try {
       setLoading(true);
       const res = await fetch(
-        `${API_BASE_URL}/distributions/my-distributions`,
+        `${API_BASE_URL.replace(/\/$/, '')}/distributions/my-distributions`,
         {
           method: 'GET',
           headers: { 'Content-Type': 'application/json' },
@@ -112,7 +137,7 @@ export const DistributionsScreen = ({ navigation }: { navigation: any }) => {
       const data = await res.json();
 
       const mappedItems: DistributionItem[] = (
-        Array.isArray(data) ? data : []
+        Array.isArray(data) ? data : data?.distributions || []
       ).map((item: any) => {
         const product = item?.product || item?.batch?.product || null;
         const assetTitle = item.asset?.title || 'Tokenized RWA Asset';
@@ -149,7 +174,7 @@ export const DistributionsScreen = ({ navigation }: { navigation: any }) => {
           ),
           rawDate: item.period || item.createdAt,
           amount: Number(item.amount || 0),
-          currency: 'USD',
+          currency: 'SAR',
           status:
             item.status === 'PAID'
               ? 'Paid'
@@ -259,14 +284,18 @@ export const DistributionsScreen = ({ navigation }: { navigation: any }) => {
     if (isSavingPref) return;
     setIsSavingPref(true);
     try {
-      const res = await fetch(`${API_BASE_URL}/investors/profile`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ distributionMode: newMode }),
-        credentials: 'include',
-      });
+      const res = await fetch(
+        `${API_BASE_URL.replace(/\/$/, '')}/investors/profile`,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ distributionMode: newMode }),
+          credentials: 'include',
+        },
+      );
       if (!res.ok) throw new Error('Failed to update preference');
       setDistributionMode(newMode);
+      setTempMode(newMode);
       Alert.alert(
         'Success',
         'Yield distribution preference updated successfully!',
@@ -279,6 +308,7 @@ export const DistributionsScreen = ({ navigation }: { navigation: any }) => {
   };
 
   const handleOpenWebViewClaim = async (item: DistributionItem) => {
+    if (isCheckingClaim) return;
     if (!item.batchId) {
       Alert.alert('Error', 'Missing Batch ID for this distribution.');
       return;
@@ -290,7 +320,10 @@ export const DistributionsScreen = ({ navigation }: { navigation: any }) => {
       const productQuery = item.productId
         ? `?productId=${encodeURIComponent(String(item.productId))}`
         : '';
-      const proofUrl = `${API_BASE_URL}/distributions/proof/${encodeURIComponent(
+      const proofUrl = `${API_BASE_URL.replace(
+        /\/$/,
+        '',
+      )}/distributions/proof/${encodeURIComponent(
         item.batchId,
       )}${productQuery}`;
       const res = await fetch(proofUrl, {
@@ -319,13 +352,15 @@ export const DistributionsScreen = ({ navigation }: { navigation: any }) => {
         proofPayload.productId || item.productId || null;
 
       const targetContractAddress =
+        CONFIG?.YIELD_NOTARY_ADDRESS ||
         process.env.EXPO_PUBLIC_YIELD_NOTARY_ADDRESS ||
         '0x959922bE3CAee4b8Cd9a407cc3ac1C251C2007B1';
 
       const providerUrl =
-        Platform.OS === 'android'
+        CONFIG?.RPC_URL ||
+        (Platform.OS === 'android'
           ? 'http://10.0.2.2:8545'
-          : 'http://localhost:8545';
+          : 'http://localhost:8545');
       const provider = new ethers.JsonRpcProvider(providerUrl);
       const notaryContract = new ethers.Contract(
         targetContractAddress,
@@ -390,7 +425,7 @@ export const DistributionsScreen = ({ navigation }: { navigation: any }) => {
         to: targetContractAddress,
         data: callData,
         value: '0x0',
-        chainId: 31337,
+        chainId: targetChainId,
       };
 
       const encodedPayload = encodeURIComponent(
@@ -405,7 +440,7 @@ export const DistributionsScreen = ({ navigation }: { navigation: any }) => {
         : '';
 
       const targetClaimUrl =
-        `${WEB_APP_BASE_URL}/auth/sign` +
+        `${WEB_APP_BASE_URL.replace(/\/$/, '')}/auth/sign` +
         `?batchId=${encodeURIComponent(item.batchId)}` +
         productParam +
         `&payload=${encodedPayload}` +
@@ -413,6 +448,8 @@ export const DistributionsScreen = ({ navigation }: { navigation: any }) => {
         walletParam +
         `&autoAuth=true`;
 
+      activeClaimBatchRef.current = item.batchId;
+      activeClaimItemIdRef.current = item.id;
       setClaimUrl(targetClaimUrl);
       setModalVisible(false);
       setWebViewModalVisible(true);
@@ -426,16 +463,48 @@ export const DistributionsScreen = ({ navigation }: { navigation: any }) => {
     }
   };
 
-  const handleWebViewMessage = (event: any) => {
+  const handleWebViewMessage = async (event: any) => {
     try {
       const data = JSON.parse(event.nativeEvent.data);
       if (data.type === 'CLAIM_SUCCESS') {
+        const batchIdToConfirm =
+          data.batchId ||
+          data.payload?.batchId ||
+          activeClaimBatchRef.current ||
+          selectedItem?.batchId;
+        const claimItemId = activeClaimItemIdRef.current || selectedItem?.id;
+        const txHash = data.txHash || data.payload?.txHash;
+
+        if (batchIdToConfirm) {
+          try {
+            await fetch(
+              `${API_BASE_URL.replace(
+                /\/$/,
+                '',
+              )}/distributions/confirm-onchain-claim`,
+              {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'include',
+                body: JSON.stringify({
+                  batchId: batchIdToConfirm,
+                  ...(txHash ? { txHash } : {}),
+                }),
+              },
+            );
+          } catch (confirmErr) {
+            console.warn('Confirm on-chain claim notice:', confirmErr);
+          }
+        }
+
+        activeClaimBatchRef.current = null;
+        activeClaimItemIdRef.current = null;
         setWebViewModalVisible(false);
 
-        if (selectedItem) {
+        if (claimItemId) {
           setDistributions(prev =>
             prev.map(d =>
-              d.id === selectedItem.id ? { ...d, status: 'Paid' } : d,
+              d.id === claimItemId ? { ...d, status: 'Paid' } : d,
             ),
           );
         }
@@ -444,16 +513,20 @@ export const DistributionsScreen = ({ navigation }: { navigation: any }) => {
           'Success',
           'On-chain yield claim & signature verified successfully!',
         );
-        fetchDistributionsData();
+        await fetchDistributionsData();
       } else if (data.type === 'CLAIM_FAILED') {
+        activeClaimBatchRef.current = null;
+        activeClaimItemIdRef.current = null;
         setWebViewModalVisible(false);
         Alert.alert(
           'Transaction Failed',
           data.error || 'User cancelled or transaction reverted.',
         );
       } else if (data.type === 'CLOSE_MODAL') {
+        activeClaimBatchRef.current = null;
+        activeClaimItemIdRef.current = null;
         setWebViewModalVisible(false);
-        fetchDistributionsData();
+        await fetchDistributionsData();
       }
     } catch (err) {
       console.error('Failed to parse WebView message:', err);
@@ -516,9 +589,11 @@ export const DistributionsScreen = ({ navigation }: { navigation: any }) => {
         visible={webViewModalVisible}
         claimUrl={claimUrl}
         topInset={insets.top}
-        onClose={() => {
+        onClose={async () => {
+          activeClaimBatchRef.current = null;
+          activeClaimItemIdRef.current = null;
           setWebViewModalVisible(false);
-          fetchDistributionsData();
+          await fetchDistributionsData();
         }}
         onWebViewMessage={handleWebViewMessage}
       />

@@ -333,6 +333,7 @@ export const InvestmentFlowScreen = ({
   const failWebView = useCallback(
     (message: string) => {
       clearWebViewTimeout();
+      cancelPolling();
       setWebViewLoading(false);
       setIsWebViewVisible(false);
       const pendingId = investmentIdRef.current;
@@ -341,6 +342,7 @@ export const InvestmentFlowScreen = ({
       void notifyBackendIntentFailed(pendingId, message);
     },
     [
+      cancelPolling,
       clearWebViewTimeout,
       notifyBackendIntentFailed,
       setSafeFlowState,
@@ -545,11 +547,6 @@ export const InvestmentFlowScreen = ({
       targetUrl += `&token=${encodeURIComponent(customToken)}`;
     }
 
-    console.log(
-      '🌐 Fully Assembled Secure WebView URL length:',
-      targetUrl.length,
-    );
-
     if (!mountedRef.current) return;
 
     setWebViewUrl(targetUrl);
@@ -676,8 +673,6 @@ export const InvestmentFlowScreen = ({
           return;
         }
 
-        console.log('📱 WebView Bridge Message Received:', data);
-
         const investmentId = investmentIdRef.current;
         if (!isValidInvestmentId(investmentId)) return;
 
@@ -747,6 +742,7 @@ export const InvestmentFlowScreen = ({
 
   const handleDismissWebView = useCallback(() => {
     clearWebViewTimeout();
+    cancelPolling();
     setWebViewLoading(false);
     setIsWebViewVisible(false);
 
@@ -761,6 +757,7 @@ export const InvestmentFlowScreen = ({
 
     setSafeFlowState('IDLE');
   }, [
+    cancelPolling,
     clearWebViewTimeout,
     notifyBackendIntentFailed,
     setSafeFlowState,

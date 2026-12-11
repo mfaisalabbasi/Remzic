@@ -11,14 +11,14 @@ const API_BASE_URL =
 export const apiClient = axios.create({
   baseURL: API_BASE_URL,
   timeout: 15000,
-  withCredentials: true, // Required for cross-origin cookie sessions
+  withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
     Accept: 'application/json',
   },
 });
 
-// Request Interceptor: Inject JWT Bearer Token automatically
+// Request Interceptor: Inject JWT Bearer Token & handle FormData multipart headers
 apiClient.interceptors.request.use(
   async config => {
     try {
@@ -26,8 +26,13 @@ apiClient.interceptors.request.use(
       if (token) {
         config.headers.Authorization = `Bearer ${token}`;
       }
+
+      // Let React Native's native networking stack set multipart/form-data + boundary for FormData
+      if (config.data instanceof FormData) {
+        delete config.headers['Content-Type'];
+      }
     } catch (error) {
-      console.error('Error retrieving access token from storage:', error);
+      console.error('Error preparing request headers:', error);
     }
     return config;
   },
@@ -41,7 +46,6 @@ apiClient.interceptors.response.use(
     const originalRequest = error.config;
     if (error.response?.status === 401 && !originalRequest._retry) {
       originalRequest._retry = true;
-      // Optional: Clear storage or trigger session recovery here if needed
     }
     return Promise.reject(error);
   },

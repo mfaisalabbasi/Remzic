@@ -8,7 +8,6 @@ import {
 } from '@react-native-documents/picker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from '../../navigation/AuthContext';
-import { walletApi } from '../../services/api/walletApi';
 import { apiClient } from '../../services/api/client';
 import { Role, DocumentFile } from './types';
 
@@ -39,6 +38,9 @@ export const useLoginFlow = (initialMode: boolean) => {
   const isValidEmail = (val: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val);
   const isValidPhone = (val: string) => /^\+?[0-9\s\-()]{8,15}$/.test(val);
 
+  const extractToken = (data: any): string | undefined =>
+    data?.accessToken || data?.token || data?.access_token;
+
   const handleLogin = async () => {
     const trimmedEmail = email.trim().toLowerCase();
 
@@ -58,31 +60,13 @@ export const useLoginFlow = (initialMode: boolean) => {
         password,
       });
 
-      const data = response.data;
-      const token = data.accessToken || data.token || data.access_token;
+      const token = extractToken(response.data);
 
       if (!token) {
         throw new Error('Authentication token missing from server response.');
       }
 
       await AsyncStorage.setItem('accessToken', token);
-
-      try {
-        console.log(
-          '🔄 [Web3 Bridge] Triggering server-side Privy wallet sync...',
-        );
-        const syncResult = await walletApi.syncWallet();
-        console.log(
-          '✅ [Web3 Bridge] Privy wallet synchronized successfully:',
-          syncResult.walletAddress,
-        );
-      } catch (walletErr) {
-        console.warn(
-          '⚠️ [Web3 Bridge] Wallet sync warning (non-blocking):',
-          walletErr,
-        );
-      }
-
       await login(token);
     } catch (err: any) {
       RNAlert.alert(
@@ -176,7 +160,11 @@ export const useLoginFlow = (initialMode: boolean) => {
   };
 
   const handleFinalSubmit = async () => {
+    const trimmedName = name.trim();
+    const trimmedEmail = email.trim().toLowerCase();
+    const trimmedPhone = phone.trim();
     const trimmedKycName = kycFullName.trim();
+
     if (!trimmedKycName) {
       RNAlert.alert(
         'KYC Incomplete',
@@ -207,9 +195,9 @@ export const useLoginFlow = (initialMode: boolean) => {
     setIsSubmitting(true);
     try {
       const formData = new FormData();
-      formData.append('name', name.trim());
-      formData.append('email', email.trim().toLowerCase());
-      formData.append('phone', phone.trim());
+      formData.append('name', trimmedName);
+      formData.append('email', trimmedEmail);
+      formData.append('phone', trimmedPhone);
       formData.append('password', password);
       formData.append('role', selectedRole);
       formData.append('fullName', trimmedKycName);
@@ -218,36 +206,25 @@ export const useLoginFlow = (initialMode: boolean) => {
       formData.append('idDocument', idDocument as any);
       formData.append('addressProof', addressProof as any);
 
-      await apiClient.post('/users/register-with-kyc', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
+      // Do not manually set Content-Type; let runtime/Axios set multipart boundary
+      const registerResponse = await apiClient.post(
+        '/users/register-with-kyc',
+        formData,
+      );
 
-      try {
+      let token = extractToken(registerResponse.data);
+      if (!token) {
         const loginResponse = await apiClient.post('/auth/login', {
-          email: email.trim().toLowerCase(),
+          email: trimmedEmail,
           password,
         });
-        const token =
-          loginResponse.data.accessToken ||
-          loginResponse.data.token ||
-          loginResponse.data.access_token;
-        if (token) {
-          await AsyncStorage.setItem('accessToken', token);
-          console.log(
-            '🔄 [Web3 Bridge] Provisioning post-signup Privy wallet...',
-          );
-          await walletApi.syncWallet();
-          console.log(
-            '✅ [Web3 Bridge] Post-signup Privy wallet generated successfully.',
-          );
-          await login(token);
-          return;
-        }
-      } catch (syncErr) {
-        console.warn(
-          '⚠️ [Web3 Bridge] Post-signup wallet sync warning:',
-          syncErr,
-        );
+        token = extractToken(loginResponse.data);
+      }
+
+      if (token) {
+        await AsyncStorage.setItem('accessToken', token);
+        await login(token);
+        return;
       }
 
       setIsSubmitting(false);

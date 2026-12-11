@@ -105,10 +105,24 @@ interface RecoveryRequest {
   reason?: string;
 }
 
+interface PickedFile {
+  uri: string;
+  type: string;
+  name: string;
+}
+
+interface TimelineStepProps {
+  title: string;
+  active: boolean;
+  passed: boolean;
+  isLast?: boolean;
+}
+
 export const WalletRecoveryScreen = ({ navigation }: { navigation: any }) => {
   const insets = useSafeAreaInsets();
 
   const [loading, setLoading] = useState(true);
+  const [statusError, setStatusError] = useState<string | null>(null);
   const [activeRequest, setActiveRequest] = useState<RecoveryRequest | null>(
     null,
   );
@@ -122,8 +136,8 @@ export const WalletRecoveryScreen = ({ navigation }: { navigation: any }) => {
   const [documentType, setDocumentType] = useState('PASSPORT');
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
 
-  const [documentFile, setDocumentFile] = useState<any>(null);
-  const [selfieFile, setSelfieFile] = useState<any>(null);
+  const [documentFile, setDocumentFile] = useState<PickedFile | null>(null);
+  const [selfieFile, setSelfieFile] = useState<PickedFile | null>(null);
 
   const documentOptions = [
     { label: 'Passport', value: 'PASSPORT' },
@@ -139,38 +153,39 @@ export const WalletRecoveryScreen = ({ navigation }: { navigation: any }) => {
     if (includeJson) {
       headers['Content-Type'] = 'application/json';
     }
-    // Attach stored bearer token if your mobile auth flow uses Authorization header:
-    // const token = await getStoredAccessToken();
-    // if (token) headers['Authorization'] = `Bearer ${token}`;
     return headers;
   };
 
   const fetchRecoveryStatus = useCallback(async () => {
     try {
       setLoading(true);
+      setStatusError(null);
       const headers = await getAuthHeaders(true);
       const res = await fetch(`${API_BASE_URL}/recovery/status`, {
         method: 'GET',
         headers,
       });
 
-      if (res.ok) {
-        const data = await res.json();
-        const req =
-          data?.request || (Array.isArray(data) ? data[0] : null) || null;
-        setActiveRequest(req);
-        if (req) {
-          if (req.status === 'PENDING_DOCUMENTS') {
-            setStep('kyc');
-          } else {
-            setStep('active_status');
-          }
-        } else {
-          setStep('overview');
-        }
+      if (!res.ok) {
+        throw new Error(`Failed to fetch recovery status (${res.status})`);
       }
-    } catch (err) {
+
+      const data = await res.json();
+      const req =
+        data?.request || (Array.isArray(data) ? data[0] : null) || null;
+      setActiveRequest(req);
+      if (req) {
+        if (req.status === 'PENDING_DOCUMENTS') {
+          setStep('kyc');
+        } else {
+          setStep('active_status');
+        }
+      } else {
+        setStep('overview');
+      }
+    } catch (err: any) {
       console.error('Failed to fetch recovery status', err);
+      setStatusError(err?.message || 'Unable to sync recovery status.');
     } finally {
       setLoading(false);
     }
@@ -260,27 +275,31 @@ export const WalletRecoveryScreen = ({ navigation }: { navigation: any }) => {
       return;
     }
 
+    if (!documentFile || !selfieFile) {
+      Alert.alert(
+        'Missing Files',
+        'Please attach both an identity document and a selfie before submitting.',
+      );
+      return;
+    }
+
     try {
       setIsSubmittingKYC(true);
       const formData = new FormData();
       formData.append('requestId', activeRequest.id);
       formData.append('documentType', documentType);
 
-      if (documentFile) {
-        formData.append('document', {
-          uri: documentFile.uri,
-          type: documentFile.type,
-          name: documentFile.name,
-        } as any);
-      }
+      formData.append('document', {
+        uri: documentFile.uri,
+        type: documentFile.type,
+        name: documentFile.name,
+      } as any);
 
-      if (selfieFile) {
-        formData.append('selfie', {
-          uri: selfieFile.uri,
-          type: selfieFile.type,
-          name: selfieFile.name,
-        } as any);
-      }
+      formData.append('selfie', {
+        uri: selfieFile.uri,
+        type: selfieFile.type,
+        name: selfieFile.name,
+      } as any);
 
       const headers = await getAuthHeaders(false);
       const res = await fetch(`${API_BASE_URL}/recovery/verification`, {
@@ -343,6 +362,20 @@ export const WalletRecoveryScreen = ({ navigation }: { navigation: any }) => {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
+        {statusError ? (
+          <View style={styles.recoveryCard}>
+            <Text style={styles.cardTitle}>Status Sync Issue</Text>
+            <Text style={styles.cardDesc}>{statusError}</Text>
+            <TouchableOpacity
+              style={styles.primaryButton}
+              activeOpacity={0.85}
+              onPress={fetchRecoveryStatus}
+            >
+              <Text style={styles.primaryButtonText}>Retry Sync</Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
+
         {step === 'overview' && !activeRequest && (
           <View style={styles.recoveryCard}>
             <View style={styles.cardGlow} />
@@ -676,7 +709,6 @@ export const WalletRecoveryScreen = ({ navigation }: { navigation: any }) => {
               style={styles.primaryButton}
               activeOpacity={0.85}
               onPress={() => {
-                setStep('overview');
                 setDocumentFile(null);
                 setSelfieFile(null);
                 navigation.goBack();
@@ -737,7 +769,12 @@ export const WalletRecoveryScreen = ({ navigation }: { navigation: any }) => {
   );
 };
 
-const TimelineStep = ({ title, active, passed, isLast = false }: any) => (
+const TimelineStep = ({
+  title,
+  active,
+  passed,
+  isLast = false,
+}: TimelineStepProps) => (
   <View style={styles.timelineStepContainer}>
     <View
       style={[
@@ -1050,10 +1087,9 @@ const styles = StyleSheet.create({
     backgroundColor: '#061A12',
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
-    padding: 20,
-    paddingBottom: 34,
+    padding: 22,
     borderTopWidth: 1,
-    borderColor: 'rgba(16, 185, 129, 0.25)',
+    borderColor: 'rgba(16, 185, 129, 0.3)',
     gap: 10,
   },
   modalIndicatorBar: {
@@ -1066,9 +1102,9 @@ const styles = StyleSheet.create({
   },
   modalHeaderTitle: {
     color: '#F0FDF4',
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '700',
-    marginBottom: 6,
+    marginBottom: 4,
   },
   modalOptionItem: {
     flexDirection: 'row',
@@ -1079,12 +1115,19 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: '#082017',
     borderWidth: 1,
-    borderColor: 'rgba(16, 185, 129, 0.15)',
+    borderColor: 'rgba(16, 185, 129, 0.12)',
   },
   modalOptionActive: {
     borderColor: Colors.accent,
     backgroundColor: 'rgba(16, 185, 129, 0.12)',
   },
-  modalOptionText: { color: '#A7F3D0', fontSize: 13, fontWeight: '600' },
-  modalOptionTextActive: { color: '#F0FDF4', fontWeight: '700' },
+  modalOptionText: {
+    color: '#A7F3D0',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  modalOptionTextActive: {
+    color: '#F0FDF4',
+    fontWeight: '700',
+  },
 });

@@ -25,34 +25,69 @@ const FingerprintIcon = ({ size = 18, color = Colors.accent }) => (
 
 export const BiometricSettingsRow = () => {
   const [biometricsEnabled, setBiometricsEnabled] = useState(false);
+  const [isToggling, setIsToggling] = useState(false);
 
   useEffect(() => {
-    biometricService.isEnabled().then(setBiometricsEnabled);
+    let isMounted = true;
+
+    biometricService
+      .isEnabled()
+      .then(enabled => {
+        if (isMounted) {
+          setBiometricsEnabled(Boolean(enabled));
+        }
+      })
+      .catch(() => {
+        if (isMounted) {
+          setBiometricsEnabled(false);
+        }
+      });
+
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   const handleBiometricToggle = async (value: boolean) => {
-    if (value) {
-      const { available, biometryType } =
-        await biometricService.checkAvailability();
-      if (!available) {
-        Alert.alert(
-          'Unavailable',
-          'Biometric authentication is not supported on this device.',
+    if (isToggling) return;
+
+    setIsToggling(true);
+    try {
+      if (value) {
+        const { available, biometryType } =
+          await biometricService.checkAvailability();
+        if (!available) {
+          setBiometricsEnabled(false);
+          Alert.alert(
+            'Unavailable',
+            'Biometric authentication is not supported on this device.',
+          );
+          return;
+        }
+
+        const label = biometryType || 'Biometrics';
+        const success = await biometricService.authenticate(
+          `Enable ${label} for secure access`,
         );
-        return;
-      }
-      const success = await biometricService.authenticate(
-        `Enable ${biometryType} for secure access`,
-      );
-      if (success) {
-        await biometricService.setEnabled(true);
-        setBiometricsEnabled(true);
+
+        if (success) {
+          await biometricService.setEnabled(true);
+          setBiometricsEnabled(true);
+        } else {
+          await biometricService.setEnabled(false);
+          setBiometricsEnabled(false);
+        }
       } else {
+        await biometricService.setEnabled(false);
         setBiometricsEnabled(false);
       }
-    } else {
-      await biometricService.setEnabled(false);
-      setBiometricsEnabled(false);
+    } catch {
+      Alert.alert(
+        'Error',
+        'Unable to update biometric authentication setting. Please try again.',
+      );
+    } finally {
+      setIsToggling(false);
     }
   };
 
@@ -71,6 +106,7 @@ export const BiometricSettingsRow = () => {
       </View>
       <Switch
         value={biometricsEnabled}
+        disabled={isToggling}
         onValueChange={handleBiometricToggle}
         trackColor={{ false: '#081D14', true: Colors.accent }}
         thumbColor={Colors.white}

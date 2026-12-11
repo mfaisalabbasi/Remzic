@@ -12,9 +12,22 @@ import {
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Colors } from '../../theme/colors';
+
 interface ChangePasswordModalProps {
   visible: boolean;
   onClose: () => void;
+}
+
+function resolveApiBaseUrl(): string {
+  const envUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
+  if (envUrl) {
+    return envUrl.endsWith('/api') ? envUrl : `${envUrl}/api`;
+  }
+  const host =
+    Platform.OS === 'android'
+      ? 'http://10.0.2.2:4000'
+      : 'http://127.0.0.1:4000';
+  return `${host}/api`;
 }
 
 export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
@@ -25,10 +38,11 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
   const [newPassword, setNewPassword] = useState('');
   const [isSubmittingPassword, setIsSubmittingPassword] = useState(false);
 
-  const API_HOST =
-    Platform.OS === 'android'
-      ? 'http://10.0.2.2:4000'
-      : 'http://127.0.0.1:4000';
+  const resetAndClose = () => {
+    setOldPassword('');
+    setNewPassword('');
+    onClose();
+  };
 
   const handleUpdatePassword = async () => {
     if (!oldPassword || !newPassword) {
@@ -39,13 +53,18 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
       Alert.alert('Error', 'New password must be at least 6 characters long.');
       return;
     }
+    if (oldPassword === newPassword) {
+      Alert.alert(
+        'Error',
+        'New password must be different from your current password.',
+      );
+      return;
+    }
 
     try {
       setIsSubmittingPassword(true);
       const token = await AsyncStorage.getItem('accessToken');
-
-      const endpoint = `${API_HOST}/api/users/change-password`;
-      console.log('🔑 [ChangePassword] Sending request to:', endpoint);
+      const endpoint = `${resolveApiBaseUrl()}/users/change-password`;
 
       const response = await fetch(endpoint, {
         method: 'PATCH',
@@ -56,20 +75,15 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
         body: JSON.stringify({ oldPassword, newPassword }),
       });
 
-      const data = await response.json();
-      console.log('🔑 [ChangePassword] Response status:', response.status);
-      console.log('🔑 [ChangePassword] Response data:', data);
+      const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
         throw new Error(data.message || 'Failed to update master password.');
       }
 
       Alert.alert('Success', 'Master password updated securely.');
-      onClose();
-      setOldPassword('');
-      setNewPassword('');
+      resetAndClose();
     } catch (error: any) {
-      console.error('❌ [ChangePassword] Error caught:', error);
       Alert.alert('Error', error.message || 'Something went wrong.');
     } finally {
       setIsSubmittingPassword(false);
@@ -81,7 +95,7 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
       visible={visible}
       transparent={true}
       animationType="fade"
-      onRequestClose={onClose}
+      onRequestClose={resetAndClose}
     >
       <View style={styles.modalOverlay}>
         <View style={styles.modalContainer}>
@@ -99,6 +113,7 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
               placeholderTextColor="#4B5563"
               value={oldPassword}
               onChangeText={setOldPassword}
+              editable={!isSubmittingPassword}
             />
           </View>
 
@@ -111,17 +126,14 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
               placeholderTextColor="#4B5563"
               value={newPassword}
               onChangeText={setNewPassword}
+              editable={!isSubmittingPassword}
             />
           </View>
 
           <View style={styles.modalActions}>
             <TouchableOpacity
               style={styles.modalCancelButton}
-              onPress={() => {
-                onClose();
-                setOldPassword('');
-                setNewPassword('');
-              }}
+              onPress={resetAndClose}
               disabled={isSubmittingPassword}
             >
               <Text style={styles.modalCancelText}>Cancel</Text>
