@@ -10,8 +10,10 @@ import {
   Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import messaging from '@react-native-firebase/messaging';
 import { Colors } from '../../theme/colors';
+import { CONFIG } from '../../config/constant';
 import { useAuth } from '../../navigation/AuthContext';
 
 import { useHomeData } from '../../components/home/useHomeData';
@@ -19,11 +21,6 @@ import { HomeHeader } from '../../components/home/HomeHeader';
 import { PortfolioCard } from '../../components/home/PortfolioCard';
 import { QuickActionsGrid } from '../../components/home/QuickActionsGrid';
 import { FeaturedAssetCard } from '../../components/home/FeaturedAssetCard';
-
-const API_URL =
-  Platform.OS === 'android'
-    ? 'http://10.0.2.2:4000/api'
-    : 'http://localhost:4000/api';
 
 export const HomeScreen = ({ navigation }: { navigation: any }) => {
   const insets = useSafeAreaInsets();
@@ -44,9 +41,18 @@ export const HomeScreen = ({ navigation }: { navigation: any }) => {
         if (enabled) {
           const fcmToken = await messaging().getToken();
           if (fcmToken) {
-            await fetch(`${API_URL}/users/fcm-token`, {
+            const token = await AsyncStorage.getItem('accessToken');
+            const headers: Record<string, string> = {
+              'Content-Type': 'application/json',
+            };
+            if (token) {
+              headers.Authorization = `Bearer ${token}`;
+            }
+
+            const apiBase = CONFIG.API_URL.replace(/\/$/, '');
+            await fetch(`${apiBase}/users/fcm-token`, {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              headers,
               body: JSON.stringify({ userId, fcmToken, device: Platform.OS }),
               credentials: 'include',
             });

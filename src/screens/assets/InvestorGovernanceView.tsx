@@ -7,7 +7,6 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   Alert,
-  Platform,
   Linking,
   Modal,
 } from 'react-native';
@@ -126,17 +125,6 @@ export const InvestorGovernanceView = ({
     };
   }, [asset, assetTitle, activeProductId]);
 
-  const API_BASE_URL =
-    Platform.OS === 'android'
-      ? 'http://10.0.2.2:4000/api'
-      : 'http://localhost:4000/api';
-
-  const WEB_APP_BASE_URL =
-    CONFIG?.FRONTEND_URL ||
-    (Platform.OS === 'android'
-      ? 'http://10.0.2.2:3000'
-      : 'http://localhost:3000');
-
   const fetchProposals = useCallback(async () => {
     if (!assetId) {
       setLoading(false);
@@ -149,10 +137,16 @@ export const InvestorGovernanceView = ({
     const query = resolvedProductId
       ? `?productId=${encodeURIComponent(String(resolvedProductId))}`
       : '';
-    const apiUrl = `${API_BASE_URL}/governance/${assetId}/proposals${query}`;
+    const apiUrl = `${CONFIG.API_URL}/governance/${assetId}/proposals${query}`;
 
     try {
-      const res = await fetch(apiUrl);
+      const token = await AsyncStorage.getItem('accessToken');
+      const headers: Record<string, string> = {};
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+      }
+
+      const res = await fetch(apiUrl, { headers, credentials: 'include' });
       if (!res.ok) {
         const text = await res.text();
         throw new Error(`Failed to fetch proposals: ${res.status} ${text}`);
@@ -165,7 +159,7 @@ export const InvestorGovernanceView = ({
     } finally {
       setLoading(false);
     }
-  }, [assetId, resolvedProductId, API_BASE_URL]);
+  }, [assetId, resolvedProductId]);
 
   useEffect(() => {
     fetchProposals();
@@ -214,11 +208,12 @@ export const InvestorGovernanceView = ({
       ]);
       const callData = iface.encodeFunctionData('vote', [proposalId, support]);
 
+      const chainId = Number(CONFIG.TARGET_CHAIN_ID || 31337);
       const txPayload = {
         to: govAddress,
         data: callData,
         value: '0x0',
-        chainId: Number(CONFIG?.TARGET_CHAIN_ID || 31337),
+        chainId,
       };
 
       const encodedPayload = encodeURIComponent(JSON.stringify({ txPayload }));
@@ -227,9 +222,9 @@ export const InvestorGovernanceView = ({
         ? `&productId=${encodeURIComponent(String(resolvedProductId))}`
         : '';
 
-      // 🚀 FULLY ALIGNED WITH /auth/sign ENCLAVE ROUTE & AUTO-AUTH
+      const webBaseUrl = CONFIG.FRONTEND_URL.replace(/\/+$/, '');
       const targetSignUrl =
-        `${WEB_APP_BASE_URL}/auth/sign` +
+        `${webBaseUrl}/auth/sign` +
         `?proposalId=${proposalId}` +
         `&payload=${encodedPayload}` +
         `&contractAddress=${encodeURIComponent(govAddress)}` +
@@ -275,6 +270,11 @@ export const InvestorGovernanceView = ({
       console.error('WebView message parsing error:', err);
     }
   };
+
+  const explorerBaseUrl =
+    Number(CONFIG.TARGET_CHAIN_ID) === 84532
+      ? 'https://sepolia.basescan.org/tx/'
+      : 'https://etherscan.io/tx/';
 
   return (
     <View style={styles.container}>
@@ -353,7 +353,7 @@ export const InvestorGovernanceView = ({
                 {p.txHash && (
                   <TouchableOpacity
                     onPress={() =>
-                      Linking.openURL(`https://etherscan.io/tx/${p.txHash}`)
+                      Linking.openURL(`${explorerBaseUrl}${p.txHash}`)
                     }
                   >
                     <Text style={styles.txLink}>View Genesis TX ↗</Text>

@@ -1,25 +1,20 @@
-// src/services/api.ts
 import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Platform } from 'react-native';
-
-// Use 'http://10.0.2.2:4000/api' for Android Emulator or 'http://localhost:4000/api' for iOS Simulator
-const API_BASE_URL =
-  Platform.OS === 'android'
-    ? 'http://10.0.2.2:4000/api'
-    : 'http://localhost:4000/api';
+import { CONFIG } from '../../config/constant';
 
 export const apiClient = axios.create({
-  baseURL: API_BASE_URL,
+  baseURL: CONFIG.API_URL,
   timeout: 15000,
   headers: {
     'Content-Type': 'application/json',
   },
 });
 
-// Automatically inject JWT token for authenticated requests
+// Automatically sync runtime baseURL and inject JWT token for authenticated requests
 apiClient.interceptors.request.use(
   async config => {
+    config.baseURL = CONFIG.API_URL;
+
     const token = await AsyncStorage.getItem('accessToken');
     console.log(
       '🔍 [API Interceptor] Token retrieved from AsyncStorage:',

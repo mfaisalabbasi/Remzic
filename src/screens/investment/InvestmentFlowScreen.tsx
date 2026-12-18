@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { CONFIG } from '../../config/constant';
 import { investmentApi } from '../../services/api/investmentApi';
 import { walletApi } from '../../services/api/walletApi';
 
@@ -64,12 +65,10 @@ interface WebViewBridgeMessage {
 }
 
 const getConfiguredWebUrl = (): string | undefined => {
-  try {
-    const value = (globalThis as any)?.process?.env?.EXPO_PUBLIC_WEB_URL;
-    if (typeof value === 'string' && value.trim()) {
-      return value.trim().replace(/\/+$/, '');
-    }
-  } catch {}
+  const configured = CONFIG?.FRONTEND_URL;
+  if (typeof configured === 'string' && configured.trim()) {
+    return configured.trim().replace(/\/+$/, '');
+  }
 
   if (typeof __DEV__ !== 'undefined' && __DEV__) {
     return 'http://localhost:3000';
@@ -143,7 +142,7 @@ const isAllowedWebViewUrl = (url: string, configuredHost: string): boolean => {
         typeof __DEV__ !== 'undefined' &&
         __DEV__ &&
         target.protocol === 'http:' &&
-        ['localhost', '10.0.2.2', '192.168.1.239', '127.0.0.1'].includes(
+        ['localhost', '10.0.2.2', '127.0.0.1', configured.hostname].includes(
           target.hostname,
         )
       ) {
@@ -507,7 +506,7 @@ export const InvestmentFlowScreen = ({
     try {
       const tokenRes = await walletApi.getPrivyToken();
       customToken = tokenRes?.privyCustomToken || null;
-      fallbackWallet = tokenRes?.walletAddress || null;
+      fallbackWallet = (tokenRes as any)?.walletAddress || null;
       setPrivyAccessToken(customToken);
     } catch (err) {
       console.warn('⚠️ Failed to fetch fresh Privy custom token:', err);

@@ -1,6 +1,6 @@
 // src/hooks/useAssets.ts
 import { useState, useEffect, useCallback } from 'react';
-import { fetchApprovedAssets, AssetData } from '../api/asset'; // 👈 Fixed import path to match your api.ts location
+import { fetchApprovedAssets, AssetData } from '../api/asset';
 
 export const useApprovedAssets = () => {
   const [assets, setAssets] = useState<AssetData[]>([]);

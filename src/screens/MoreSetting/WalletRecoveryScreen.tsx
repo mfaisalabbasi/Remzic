@@ -11,6 +11,7 @@ import {
   Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import Svg, { Path } from 'react-native-svg';
 import {
   pick,
@@ -19,9 +20,7 @@ import {
   errorCodes,
 } from '@react-native-documents/picker';
 import { Colors } from '../../theme/colors';
-
-const API_BASE_URL =
-  process.env.EXPO_PUBLIC_API_URL || 'http://localhost:4000/api';
+import { CONFIG } from '../../config/constant';
 
 const ShieldCheckIcon = ({ size = 24, color = Colors.accent }) => (
   <Svg
@@ -120,6 +119,7 @@ interface TimelineStepProps {
 
 export const WalletRecoveryScreen = ({ navigation }: { navigation: any }) => {
   const insets = useSafeAreaInsets();
+  const apiBaseUrl = CONFIG.API_URL.replace(/\/+$/, '');
 
   const [loading, setLoading] = useState(true);
   const [statusError, setStatusError] = useState<string | null>(null);
@@ -153,6 +153,14 @@ export const WalletRecoveryScreen = ({ navigation }: { navigation: any }) => {
     if (includeJson) {
       headers['Content-Type'] = 'application/json';
     }
+    try {
+      const token = await AsyncStorage.getItem('accessToken');
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+      }
+    } catch (e) {
+      console.warn('[WalletRecovery] Failed to read accessToken:', e);
+    }
     return headers;
   };
 
@@ -161,9 +169,10 @@ export const WalletRecoveryScreen = ({ navigation }: { navigation: any }) => {
       setLoading(true);
       setStatusError(null);
       const headers = await getAuthHeaders(true);
-      const res = await fetch(`${API_BASE_URL}/recovery/status`, {
+      const res = await fetch(`${apiBaseUrl}/recovery/status`, {
         method: 'GET',
         headers,
+        credentials: 'include',
       });
 
       if (!res.ok) {
@@ -189,7 +198,7 @@ export const WalletRecoveryScreen = ({ navigation }: { navigation: any }) => {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [apiBaseUrl]);
 
   useEffect(() => {
     fetchRecoveryStatus();
@@ -199,9 +208,10 @@ export const WalletRecoveryScreen = ({ navigation }: { navigation: any }) => {
     try {
       setIsInitializing(true);
       const headers = await getAuthHeaders(true);
-      const res = await fetch(`${API_BASE_URL}/recovery/request`, {
+      const res = await fetch(`${apiBaseUrl}/recovery/request`, {
         method: 'POST',
         headers,
+        credentials: 'include',
         body: JSON.stringify({
           reason: 'Loss of device/privy access',
         }),
@@ -302,9 +312,10 @@ export const WalletRecoveryScreen = ({ navigation }: { navigation: any }) => {
       } as any);
 
       const headers = await getAuthHeaders(false);
-      const res = await fetch(`${API_BASE_URL}/recovery/verification`, {
+      const res = await fetch(`${apiBaseUrl}/recovery/verification`, {
         method: 'POST',
         headers,
+        credentials: 'include',
         body: formData,
       });
 

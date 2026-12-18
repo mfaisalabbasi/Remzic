@@ -14,7 +14,6 @@ import {
   RefreshControl,
   Clipboard,
   Alert,
-  Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -70,6 +69,21 @@ const formatTrancheLabel = (
   return cleaned || trimmed;
 };
 
+async function buildAuthHeaders(): Promise<Record<string, string>> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  try {
+    const token = await AsyncStorage.getItem('accessToken');
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+  } catch (e) {
+    console.warn('[Distributions] Failed reading accessToken:', e);
+  }
+  return headers;
+}
+
 export const DistributionsScreen = ({ navigation }: { navigation: any }) => {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
@@ -100,19 +114,6 @@ export const DistributionsScreen = ({ navigation }: { navigation: any }) => {
   );
   const [isSavingPref, setIsSavingPref] = useState(false);
 
-  const API_BASE_URL =
-    CONFIG?.API_URL ||
-    (Platform.OS === 'android'
-      ? 'http://10.0.2.2:4000/api'
-      : 'http://localhost:4000/api');
-  const WEB_APP_BASE_URL =
-    CONFIG?.FRONTEND_URL ||
-    process.env.EXPO_PUBLIC_WEB_APP_URL ||
-    'http://localhost:3000';
-  const targetChainId = Number(
-    CONFIG?.TARGET_CHAIN_ID || process.env.EXPO_PUBLIC_TARGET_CHAIN_ID || 31337,
-  );
-
   useEffect(() => {
     const profileMode = user?.distributionMode || user?.user?.distributionMode;
     if (profileMode === 'ON_CHAIN' || profileMode === 'OFF_CHAIN') {
@@ -124,14 +125,13 @@ export const DistributionsScreen = ({ navigation }: { navigation: any }) => {
   const fetchDistributionsData = useCallback(async () => {
     try {
       setLoading(true);
-      const res = await fetch(
-        `${API_BASE_URL.replace(/\/$/, '')}/distributions/my-distributions`,
-        {
-          method: 'GET',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'include',
-        },
-      );
+      const headers = await buildAuthHeaders();
+      const apiBase = CONFIG.API_URL.replace(/\/$/, '');
+      const res = await fetch(`${apiBase}/distributions/my-distributions`, {
+        method: 'GET',
+        headers,
+        credentials: 'include',
+      });
 
       if (!res.ok) throw new Error('Failed to fetch distribution feeds');
       const data = await res.json();
@@ -201,7 +201,7 @@ export const DistributionsScreen = ({ navigation }: { navigation: any }) => {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [API_BASE_URL]);
+  }, []);
 
   useEffect(() => {
     fetchDistributionsData();
@@ -284,15 +284,14 @@ export const DistributionsScreen = ({ navigation }: { navigation: any }) => {
     if (isSavingPref) return;
     setIsSavingPref(true);
     try {
-      const res = await fetch(
-        `${API_BASE_URL.replace(/\/$/, '')}/investors/profile`,
-        {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ distributionMode: newMode }),
-          credentials: 'include',
-        },
-      );
+      const headers = await buildAuthHeaders();
+      const apiBase = CONFIG.API_URL.replace(/\/$/, '');
+      const res = await fetch(`${apiBase}/investors/profile`, {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({ distributionMode: newMode }),
+        credentials: 'include',
+      });
       if (!res.ok) throw new Error('Failed to update preference');
       setDistributionMode(newMode);
       setTempMode(newMode);
@@ -317,20 +316,17 @@ export const DistributionsScreen = ({ navigation }: { navigation: any }) => {
     try {
       setIsCheckingClaim(true);
 
+      const headers = await buildAuthHeaders();
+      const apiBase = CONFIG.API_URL.replace(/\/$/, '');
       const productQuery = item.productId
         ? `?productId=${encodeURIComponent(String(item.productId))}`
         : '';
-      const proofUrl = `${API_BASE_URL.replace(
-        /\/$/,
-        '',
-      )}/distributions/proof/${encodeURIComponent(
+      const proofUrl = `${apiBase}/distributions/proof/${encodeURIComponent(
         item.batchId,
       )}${productQuery}`;
       const res = await fetch(proofUrl, {
         method: 'GET',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers,
         credentials: 'include',
       });
 
@@ -351,17 +347,14 @@ export const DistributionsScreen = ({ navigation }: { navigation: any }) => {
       const resolvedProductId =
         proofPayload.productId || item.productId || null;
 
-      const targetContractAddress =
-        CONFIG?.YIELD_NOTARY_ADDRESS ||
-        process.env.EXPO_PUBLIC_YIELD_NOTARY_ADDRESS ||
-        '0x959922bE3CAee4b8Cd9a407cc3ac1C251C2007B1';
+      const targetContractAddress = CONFIG.YIELD_NOTARY_ADDRESS;
+      if (!isValidEvmAddress(targetContractAddress)) {
+        throw new Error(
+          'Yield notary contract address is not configured for this environment.',
+        );
+      }
 
-      const providerUrl =
-        CONFIG?.RPC_URL ||
-        (Platform.OS === 'android'
-          ? 'http://10.0.2.2:8545'
-          : 'http://localhost:8545');
-      const provider = new ethers.JsonRpcProvider(providerUrl);
+      const provider = new ethers.JsonRpcProvider(CONFIG.RPC_URL);
       const notaryContract = new ethers.Contract(
         targetContractAddress,
         [
@@ -425,7 +418,7 @@ export const DistributionsScreen = ({ navigation }: { navigation: any }) => {
         to: targetContractAddress,
         data: callData,
         value: '0x0',
-        chainId: targetChainId,
+        chainId: Number(CONFIG.TARGET_CHAIN_ID),
       };
 
       const encodedPayload = encodeURIComponent(
@@ -439,8 +432,9 @@ export const DistributionsScreen = ({ navigation }: { navigation: any }) => {
         ? `&productId=${encodeURIComponent(String(resolvedProductId))}`
         : '';
 
+      const webBaseUrl = CONFIG.FRONTEND_URL.replace(/\/$/, '');
       const targetClaimUrl =
-        `${WEB_APP_BASE_URL.replace(/\/$/, '')}/auth/sign` +
+        `${webBaseUrl}/auth/sign` +
         `?batchId=${encodeURIComponent(item.batchId)}` +
         productParam +
         `&payload=${encodedPayload}` +
@@ -477,21 +471,17 @@ export const DistributionsScreen = ({ navigation }: { navigation: any }) => {
 
         if (batchIdToConfirm) {
           try {
-            await fetch(
-              `${API_BASE_URL.replace(
-                /\/$/,
-                '',
-              )}/distributions/confirm-onchain-claim`,
-              {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                credentials: 'include',
-                body: JSON.stringify({
-                  batchId: batchIdToConfirm,
-                  ...(txHash ? { txHash } : {}),
-                }),
-              },
-            );
+            const headers = await buildAuthHeaders();
+            const apiBase = CONFIG.API_URL.replace(/\/$/, '');
+            await fetch(`${apiBase}/distributions/confirm-onchain-claim`, {
+              method: 'POST',
+              headers,
+              credentials: 'include',
+              body: JSON.stringify({
+                batchId: batchIdToConfirm,
+                ...(txHash ? { txHash } : {}),
+              }),
+            });
           } catch (confirmErr) {
             console.warn('Confirm on-chain claim notice:', confirmErr);
           }

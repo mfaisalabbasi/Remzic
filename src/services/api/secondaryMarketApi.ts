@@ -1,4 +1,3 @@
-// src/services/api/secondaryMarketApi.ts
 import { apiClient } from './client';
 
 export interface SecondaryListing {

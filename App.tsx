@@ -12,7 +12,8 @@ import messaging from '@react-native-firebase/messaging';
 import { Colors } from './src/theme/colors';
 import { AppNavigator } from './src/navigation/AppNavigator';
 import { SplashScreen } from './src/screens/auth/SplashScreen';
-import { biometricService } from './src/services/biometricService'; // 👈 Import biometric service
+import { biometricService } from './src/services/biometricService';
+import { initAppConfig } from './src/config/constant';
 
 export default function App() {
   const [isAppReady, setIsAppReady] = useState(false);
@@ -46,9 +47,18 @@ export default function App() {
     requestUserPermission();
   }, []);
 
-  // 👇 Biometric Launch Check
+  // Runtime config hydration + biometric launch check
   const handleSplashFinish = async () => {
     try {
+      const resolvedConfig = await initAppConfig();
+      if (__DEV__) {
+        console.log('[RuntimeConfig] Active mode:', resolvedConfig.MODE, {
+          apiUrl: resolvedConfig.API_URL,
+          rpcUrl: resolvedConfig.RPC_URL,
+          chainId: resolvedConfig.TARGET_CHAIN_ID,
+        });
+      }
+
       const biometricActive = await biometricService.isEnabled();
       if (biometricActive) {
         const success = await biometricService.authenticate(
@@ -56,11 +66,10 @@ export default function App() {
         );
         if (!success) {
           console.warn('User failed biometric launch check');
-          // You can choose to handle cancellation/failure here if needed
         }
       }
     } catch (error) {
-      console.error('Biometric launch check error:', error);
+      console.error('App startup initialization error:', error);
     } finally {
       setIsAppReady(true);
     }
@@ -84,6 +93,6 @@ export default function App() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#080C0A',
+    backgroundColor: Colors?.background ?? '#080C0A',
   },
 });

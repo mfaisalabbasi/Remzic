@@ -8,8 +8,9 @@ import React, {
 } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
-import messaging from '@react-native-firebase/messaging'; // 👈 Import Firebase messaging
+import messaging from '@react-native-firebase/messaging';
 import { secondaryMarketApi } from '../services/api/secondaryMarketApi';
+import { CONFIG } from '../config/constant';
 
 const ACCESS_TOKEN_KEY = 'accessToken';
 const CACHED_WALLET_KEY = 'cached_walletAddress';
@@ -17,12 +18,7 @@ const USER_DATA_KEY = 'userData';
 
 const EVM_ADDRESS_REGEX = /^0x[a-fA-F0-9]{40}$/;
 
-const API_URL =
-  Platform.OS === 'android'
-    ? 'http://10.0.2.2:4000/api'
-    : 'http://127.0.0.1:4000/api';
-
-// 👇 Global helper to handle FCM token request and backend sync
+// Global helper to handle FCM token request and backend sync
 const registerAndSyncFCMToken = async (userId: string) => {
   try {
     const authStatus = await messaging().requestPermission();
@@ -44,9 +40,17 @@ const registerAndSyncFCMToken = async (userId: string) => {
           '🔥 [AuthContext] FCM Token Generated & Syncing:',
           fcmToken,
         );
-        await fetch(`${API_URL}/users/fcm-token`, {
+        const token = await AsyncStorage.getItem(ACCESS_TOKEN_KEY);
+        const headers: Record<string, string> = {
+          'Content-Type': 'application/json',
+        };
+        if (token) {
+          headers.Authorization = `Bearer ${token}`;
+        }
+
+        await fetch(`${CONFIG.API_URL}/users/fcm-token`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers,
           body: JSON.stringify({ userId, fcmToken, device: Platform.OS }),
           credentials: 'include',
         });
@@ -144,7 +148,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
             walletAddress: normalizedWallet,
           });
 
-          // 👇 Trigger FCM registration on app boot if session already exists
+          // Trigger FCM registration on app boot if session already exists
           const activeUserId = userProfile.id || userProfile._id;
           if (activeUserId) {
             registerAndSyncFCMToken(activeUserId);
@@ -220,7 +224,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
       setIsAuthenticated(true);
 
-      // 👇 Trigger FCM registration immediately on successful Login/Signup
+      // Trigger FCM registration immediately on successful Login/Signup
       const activeUserId = userProfile.id || userProfile._id;
       if (activeUserId) {
         registerAndSyncFCMToken(activeUserId);

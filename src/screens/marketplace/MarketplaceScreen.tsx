@@ -1,13 +1,6 @@
 // src/screens/marketplace/MarketplaceScreen.tsx
 import React, { useState, useEffect, useCallback } from 'react';
-import {
-  View,
-  StyleSheet,
-  ScrollView,
-  StatusBar,
-  Alert,
-  Platform,
-} from 'react-native';
+import { View, StyleSheet, ScrollView, StatusBar, Alert } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ethers } from 'ethers';
@@ -102,12 +95,6 @@ export const MarketplaceScreen = ({ navigation }: { navigation: any }) => {
   const [webViewUrl, setWebViewUrl] = useState<string | null>(null);
   const [activeTradeId, setActiveTradeId] = useState<string | null>(null);
   const [activeListingId, setActiveListingId] = useState<string | null>(null);
-
-  const apiBaseUrl =
-    CONFIG?.API_URL ||
-    (Platform.OS === 'android'
-      ? 'http://10.0.2.2:4000/api'
-      : 'http://localhost:4000/api');
 
   const handleMarketActionError = useCallback(
     (title: string, err: any, fallbackMessage: string) => {
@@ -367,8 +354,9 @@ export const MarketplaceScreen = ({ navigation }: { navigation: any }) => {
         ? `&productId=${encodeURIComponent(String(resolvedProductId))}`
         : '';
 
+      const webBaseUrl = CONFIG.FRONTEND_URL.replace(/\/+$/, '');
       const signUrl =
-        `${CONFIG.FRONTEND_URL}/auth/sign` +
+        `${webBaseUrl}/auth/sign` +
         `?listingId=${encodeURIComponent(listingId)}` +
         productParam +
         `&payload=${encoded}` +
@@ -454,8 +442,9 @@ export const MarketplaceScreen = ({ navigation }: { navigation: any }) => {
         ? `&productId=${encodeURIComponent(String(resolvedProductId))}`
         : '';
 
+      const webBaseUrl = CONFIG.FRONTEND_URL.replace(/\/+$/, '');
       const signUrl =
-        `${CONFIG.FRONTEND_URL}/auth/sign` +
+        `${webBaseUrl}/auth/sign` +
         `?tradeId=${encodeURIComponent(intentData.tradeId)}` +
         productParam +
         `&payload=${encoded}` +
@@ -553,8 +542,9 @@ export const MarketplaceScreen = ({ navigation }: { navigation: any }) => {
               ? `&productId=${encodeURIComponent(String(listingProductId))}`
               : '';
 
+            const webBaseUrl = CONFIG.FRONTEND_URL.replace(/\/+$/, '');
             const signUrl =
-              `${CONFIG.FRONTEND_URL}/auth/sign` +
+              `${webBaseUrl}/auth/sign` +
               `?listingId=${encodeURIComponent(listingId)}` +
               productParam +
               `&cancel=true` +
@@ -656,14 +646,20 @@ export const MarketplaceScreen = ({ navigation }: { navigation: any }) => {
       if (typeof secondaryMarketApi.cancelTradeIntent === 'function') {
         await secondaryMarketApi.cancelTradeIntent(tradeId);
       } else {
+        const token = await AsyncStorage.getItem('accessToken');
+        const headers: Record<string, string> = {
+          'Content-Type': 'application/json',
+        };
+        if (token) {
+          headers.Authorization = `Bearer ${token}`;
+        }
+
+        const apiBase = CONFIG.API_URL.replace(/\/$/, '');
         await fetch(
-          `${apiBaseUrl.replace(
-            /\/$/,
-            '',
-          )}/secondary-market/trade/${tradeId}/cancel-intent`,
+          `${apiBase}/secondary-market/trade/${tradeId}/cancel-intent`,
           {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers,
             credentials: 'include',
           },
         );

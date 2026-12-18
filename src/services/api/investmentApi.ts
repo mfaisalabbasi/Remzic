@@ -1,4 +1,3 @@
-// src/services/api/investmentApi.ts
 import { apiClient } from './client';
 
 export interface InvestmentRequestDto {

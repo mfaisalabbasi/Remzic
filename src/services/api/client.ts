@@ -1,15 +1,9 @@
-// src/services/api/client.ts
 import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Platform } from 'react-native';
-
-const API_BASE_URL =
-  Platform.OS === 'android'
-    ? 'http://10.0.2.2:4000/api'
-    : 'http://localhost:4000/api';
+import { CONFIG } from '../../config/constant';
 
 export const apiClient = axios.create({
-  baseURL: API_BASE_URL,
+  baseURL: CONFIG.API_URL,
   timeout: 15000,
   withCredentials: true,
   headers: {
@@ -18,9 +12,11 @@ export const apiClient = axios.create({
   },
 });
 
-// Request Interceptor: Inject JWT Bearer Token & handle FormData multipart headers
+// Request Interceptor: Sync runtime baseURL, inject JWT Bearer Token & handle FormData
 apiClient.interceptors.request.use(
   async config => {
+    config.baseURL = CONFIG.API_URL;
+
     try {
       const token = await AsyncStorage.getItem('accessToken');
       if (token) {
@@ -44,7 +40,11 @@ apiClient.interceptors.response.use(
   response => response,
   async error => {
     const originalRequest = error.config;
-    if (error.response?.status === 401 && !originalRequest._retry) {
+    if (
+      error.response?.status === 401 &&
+      originalRequest &&
+      !originalRequest._retry
+    ) {
       originalRequest._retry = true;
     }
     return Promise.reject(error);

@@ -1,4 +1,4 @@
-import { api } from '../lib/axios';
+import { api } from '../../services/lib/axios';
 
 export type BackendUser = {
   id: string;

@@ -3,11 +3,22 @@ import { io, Socket } from 'socket.io-client';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import messaging from '@react-native-firebase/messaging';
+import { CONFIG } from '../../config/constant';
 
-const API_URL =
-  Platform.OS === 'android'
-    ? 'http://10.0.2.2:4000/api'
-    : 'http://localhost:4000/api';
+async function buildAuthHeaders(): Promise<Record<string, string>> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  try {
+    const token = await AsyncStorage.getItem('accessToken');
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+  } catch (err) {
+    console.warn('[FCM] Could not read accessToken for headers:', err);
+  }
+  return headers;
+}
 
 export const useNotificationsMobile = (
   userId: string | undefined,
@@ -21,10 +32,25 @@ export const useNotificationsMobile = (
   useEffect(() => {
     if (!userId) return;
 
+    const syncToken = async (fcmToken: string) => {
+      const headers = await buildAuthHeaders();
+      await fetch(`${CONFIG.API_URL}/users/fcm-token`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ userId, fcmToken, device: Platform.OS }),
+        credentials: 'include',
+      });
+    };
+
     const registerFCMToken = async () => {
       try {
         // Explicitly register for APNs remote messages on iOS before fetching token
-        await messaging().registerDeviceForRemoteMessages();
+        if (
+          Platform.OS === 'ios' &&
+          !messaging().isDeviceRegisteredForRemoteMessages
+        ) {
+          await messaging().registerDeviceForRemoteMessages();
+        }
 
         const authStatus = await messaging().requestPermission();
         const enabled =
@@ -35,13 +61,7 @@ export const useNotificationsMobile = (
           const fcmToken = await messaging().getToken();
           if (fcmToken) {
             console.log('[FCM] Token acquired:', fcmToken);
-            // Send token to your backend API to save under user profile
-            await fetch(`${API_URL}/users/fcm-token`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ userId, fcmToken, device: Platform.OS }),
-              credentials: 'include',
-            });
+            await syncToken(fcmToken);
           }
         }
       } catch (error) {
@@ -54,16 +74,7 @@ export const useNotificationsMobile = (
     // Listen for dynamic FCM token refreshes
     const unsubscribeTokenRefresh = messaging().onTokenRefresh(async token => {
       try {
-        await fetch(`${API_URL}/users/fcm-token`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            userId,
-            fcmToken: token,
-            device: Platform.OS,
-          }),
-          credentials: 'include',
-        });
+        await syncToken(token);
       } catch (e) {
         console.error('[FCM] Failed to sync refreshed token:', e);
       }
@@ -100,7 +111,6 @@ export const useNotificationsMobile = (
     const unsubscribeNotificationOpened = messaging().onNotificationOpenedApp(
       remoteMessage => {
         console.log('[FCM] App opened from background state:', remoteMessage);
-        // Optional: Handle navigation based on remoteMessage.data.actionUrl here
       },
     );
 
@@ -110,7 +120,6 @@ export const useNotificationsMobile = (
       .then(remoteMessage => {
         if (remoteMessage) {
           console.log('[FCM] App launched from killed state:', remoteMessage);
-          // Optional: Handle navigation based on remoteMessage.data.actionUrl here
         }
       });
 
@@ -181,16 +190,23 @@ export const useNotificationsMobile = (
     });
   };
 
-  // --- 3. Existing Database Fetch & Socket.io Pipeline (Completely Untouched) ---
+  // --- 3. Database Fetch & Socket.io Pipeline ---
   useEffect(() => {
     if (!userId) return;
     let isMounted = true;
 
     const load = async () => {
       try {
-        const res = await fetch(`${API_URL}/notifications?role=${role || ''}`, {
-          credentials: 'include',
-        });
+        const headers = await buildAuthHeaders();
+        const res = await fetch(
+          `${CONFIG.API_URL}/notifications?role=${encodeURIComponent(
+            role || '',
+          )}`,
+          {
+            headers,
+            credentials: 'include',
+          },
+        );
         const data = await res.json();
 
         const formatted = (Array.isArray(data) ? data : []).map(item => ({
@@ -207,7 +223,7 @@ export const useNotificationsMobile = (
     };
     load();
 
-    const socketUrl = API_URL.replace('/api', '');
+    const socketUrl = CONFIG.SOCKET_URL || CONFIG.API_URL.replace(/\/api$/, '');
     const cleanRole = role?.toLowerCase().trim().replace(/s$/, '');
 
     socketRef.current = io(`${socketUrl}/notifications`, {

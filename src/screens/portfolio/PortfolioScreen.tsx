@@ -8,11 +8,11 @@ import {
   RefreshControl,
   Share,
   Alert,
-  Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import axios from 'axios';
 
+import { CONFIG } from '../../config/constant';
 import { investmentApi } from '../../services/api/investmentApi';
 import { secondaryMarketApi } from '../../services/api/secondaryMarketApi';
 import { PortfolioHeader } from '../../components/portfolio/PortfolioHeader';
@@ -25,10 +25,7 @@ const PALETTE = {
   accent: '#34D399',
 };
 
-const API_BASE_URL =
-  Platform.OS === 'android'
-    ? 'http://10.0.2.2:4000/api'
-    : 'http://localhost:4000/api';
+const API_BASE_URL = CONFIG.API_URL.replace(/\/+$/, '');
 
 function formatTrancheLabel(
   assetTitle: string | undefined,

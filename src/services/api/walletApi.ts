@@ -1,4 +1,3 @@
-// src/services/api/walletApi.ts
 import { apiClient } from './client';
 
 export interface WalletData {
@@ -34,7 +33,7 @@ export interface UserProfile {
   [key: string]: any;
 }
 
-// ⚡ Standalone exported function for direct named imports
+// Standalone exported function for direct named imports
 export const getCurrentUser = async (): Promise<UserProfile | null> => {
   try {
     console.log('📡 [API] Fetching current user profile (/auth/me)...');

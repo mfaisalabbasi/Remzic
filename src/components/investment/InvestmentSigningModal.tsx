@@ -1,5 +1,5 @@
 // src/components/investment/InvestmentSigningModal.tsx
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   View,
   Text,
@@ -9,6 +9,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { WebView } from 'react-native-webview';
+import { CONFIG } from '../../config/constant';
 
 interface InvestmentSigningModalProps {
   isVisible: boolean;
@@ -37,6 +38,26 @@ export const InvestmentSigningModal = ({
   isAllowedWebViewUrl,
 }: InvestmentSigningModalProps) => {
   const targetUrl = webViewUrl || '';
+
+  const originWhitelist = useMemo(() => {
+    const origins = ['https://*'];
+    const candidates = [configuredWebHost, CONFIG.API_URL, targetUrl];
+    for (const candidate of candidates) {
+      if (!candidate) continue;
+      try {
+        const normalized = candidate.includes('://')
+          ? candidate
+          : `https://${candidate}`;
+        const origin = new URL(normalized).origin;
+        if (origin && !origins.includes(origin)) {
+          origins.push(origin);
+        }
+      } catch {
+        // Ignore malformed host/URL candidate
+      }
+    }
+    return origins;
+  }, [configuredWebHost, targetUrl]);
 
   return (
     <Modal
@@ -81,14 +102,7 @@ export const InvestmentSigningModal = ({
               scrollEnabled={true}
               bounces={false}
               setSupportMultipleWindows={false}
-              originWhitelist={[
-                'https://*',
-                'http://*',
-                'http://localhost:*',
-                'http://10.0.2.2:*',
-                'http://192.168.1.239:*',
-                'http://127.0.0.1:*',
-              ]}
+              originWhitelist={originWhitelist}
               style={styles.webView}
               containerStyle={styles.webView}
               onLoadStart={onLoadStart}

@@ -7,17 +7,18 @@ import {
   TouchableOpacity,
   StatusBar,
   Dimensions,
-  Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import Svg, { Path } from 'react-native-svg';
 import { Colors } from '../../theme/colors';
-import { useNotificationsMobile } from '../../services/hooks/useNotificationsMobile'; // 👈 Import your new hook
+import { CONFIG } from '../../config/constant';
+import { useNotificationsMobile } from '../../services/hooks/useNotificationsMobile';
 import { getCurrentUser } from '../../services/api/walletApi';
 
 const { width } = Dimensions.get('window');
 
-// --- Icons (Kept intact from your code) ---
+// --- Icons ---
 const ArrowLeftIcon = ({ size = 18, color = Colors.white }) => (
   <Svg
     width={size}
@@ -105,11 +106,6 @@ const BellOffIcon = ({ size = 36, color = '#6EE7B7' }) => (
   </Svg>
 );
 
-const API_URL =
-  Platform.OS === 'android'
-    ? 'http://10.0.2.2:4000/api'
-    : 'http://localhost:4000/api';
-
 export const NotificationsScreen = ({ navigation }: { navigation: any }) => {
   const insets = useSafeAreaInsets();
   const [userId, setUserId] = useState<string>();
@@ -135,8 +131,16 @@ export const NotificationsScreen = ({ navigation }: { navigation: any }) => {
     if (item.unread) {
       if (!isBroadcast) {
         try {
-          await fetch(`${API_URL}/notifications/${item.id}/read`, {
+          const token = await AsyncStorage.getItem('accessToken');
+          const headers: Record<string, string> = {};
+          if (token) {
+            headers.Authorization = `Bearer ${token}`;
+          }
+
+          const apiBase = CONFIG.API_URL.replace(/\/$/, '');
+          await fetch(`${apiBase}/notifications/${item.id}/read`, {
             method: 'PATCH',
+            headers,
             credentials: 'include',
           });
         } catch (e) {

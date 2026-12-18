@@ -1,5 +1,5 @@
 // src/components/distributions/DistributionClaimWebViewModal.tsx
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   View,
   Text,
@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { WebView } from 'react-native-webview';
 import Svg, { Path } from 'react-native-svg';
+import { CONFIG } from '../../config/constant';
 
 const CloseIcon = ({ size = 16, color = '#F0FDF4' }) => (
   <Svg
@@ -41,70 +42,90 @@ export const DistributionClaimWebViewModal = ({
   topInset,
   onClose,
   onWebViewMessage,
-}: DistributionClaimWebViewModalProps) => (
-  <Modal
-    animationType="slide"
-    transparent={false}
-    visible={visible}
-    onRequestClose={onClose}
-  >
-    <View style={[styles.webViewContainer, { paddingTop: topInset }]}>
-      <View style={styles.webViewHeader}>
-        <Text style={styles.webViewTitle}>Secure Signature & Claim Portal</Text>
-        <TouchableOpacity
-          style={styles.modalCloseButton}
-          onPress={onClose}
-          activeOpacity={0.7}
-        >
-          <CloseIcon size={16} color="#F0FDF4" />
-        </TouchableOpacity>
+}: DistributionClaimWebViewModalProps) => {
+  const originWhitelist = useMemo(() => {
+    const origins = ['https://*'];
+    try {
+      const apiOrigin = new URL(CONFIG.API_URL).origin;
+      if (apiOrigin && !origins.includes(apiOrigin)) {
+        origins.push(apiOrigin);
+      }
+    } catch {
+      // Ignore malformed CONFIG.API_URL fallback
+    }
+    try {
+      const claimOrigin = new URL(claimUrl).origin;
+      if (claimOrigin && !origins.includes(claimOrigin)) {
+        origins.push(claimOrigin);
+      }
+    } catch {
+      // Ignore empty/relative claimUrl
+    }
+    return origins;
+  }, [claimUrl]);
+
+  return (
+    <Modal
+      animationType="slide"
+      transparent={false}
+      visible={visible}
+      onRequestClose={onClose}
+    >
+      <View style={[styles.webViewContainer, { paddingTop: topInset }]}>
+        <View style={styles.webViewHeader}>
+          <Text style={styles.webViewTitle}>
+            Secure Signature & Claim Portal
+          </Text>
+          <TouchableOpacity
+            style={styles.modalCloseButton}
+            onPress={onClose}
+            activeOpacity={0.7}
+          >
+            <CloseIcon size={16} color="#F0FDF4" />
+          </TouchableOpacity>
+        </View>
+        <WebView
+          source={{ uri: claimUrl }}
+          startInLoadingState={true}
+          renderLoading={() => (
+            <View style={styles.webViewLoader}>
+              <ActivityIndicator size="large" color="#34D399" />
+            </View>
+          )}
+          javaScriptEnabled={true}
+          domStorageEnabled={true}
+          sharedCookiesEnabled={true}
+          thirdPartyCookiesEnabled={true}
+          scrollEnabled={true}
+          bounces={false}
+          setSupportMultipleWindows={false}
+          originWhitelist={originWhitelist}
+          style={styles.webView}
+          containerStyle={styles.webView}
+          onMessage={onWebViewMessage}
+          injectedJavaScript={`
+            (function() {
+              window.notifyReactNative = function(type, payload) {
+                if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
+                  window.ReactNativeWebView.postMessage(JSON.stringify({ type, payload }));
+                }
+              };
+            })();
+            true;
+          `}
+          onError={event =>
+            Alert.alert(
+              'Connection Error',
+              `Unable to load sign portal: ${
+                event.nativeEvent.description || 'Connection refused'
+              }`,
+            )
+          }
+        />
       </View>
-      <WebView
-        source={{ uri: claimUrl }}
-        startInLoadingState={true}
-        renderLoading={() => (
-          <View style={styles.webViewLoader}>
-            <ActivityIndicator size="large" color="#34D399" />
-          </View>
-        )}
-        javaScriptEnabled={true}
-        domStorageEnabled={true}
-        sharedCookiesEnabled={true}
-        thirdPartyCookiesEnabled={true}
-        scrollEnabled={true}
-        bounces={false}
-        setSupportMultipleWindows={false}
-        originWhitelist={[
-          'https://*',
-          'http://*',
-          'http://localhost:*',
-          'http://10.0.2.2:*',
-        ]}
-        style={styles.webView}
-        containerStyle={styles.webView}
-        onMessage={onWebViewMessage}
-        injectedJavaScript={`
-          (function() {
-            window.notifyReactNative = function(type, payload) {
-              if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
-                window.ReactNativeWebView.postMessage(JSON.stringify({ type, payload }));
-              }
-            };
-          })();
-          true;
-        `}
-        onError={event =>
-          Alert.alert(
-            'Connection Error',
-            `Unable to load sign portal: ${
-              event.nativeEvent.description || 'Connection refused'
-            }`,
-          )
-        }
-      />
-    </View>
-  </Modal>
-);
+    </Modal>
+  );
+};
 
 const styles = StyleSheet.create({
   webViewContainer: { flex: 1, backgroundColor: '#080C0A' },

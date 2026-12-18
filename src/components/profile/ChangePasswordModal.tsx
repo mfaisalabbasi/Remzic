@@ -7,27 +7,15 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   StyleSheet,
-  Platform,
   Alert,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Colors } from '../../theme/colors';
+import { CONFIG } from '../../config/constant';
 
 interface ChangePasswordModalProps {
   visible: boolean;
   onClose: () => void;
-}
-
-function resolveApiBaseUrl(): string {
-  const envUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
-  if (envUrl) {
-    return envUrl.endsWith('/api') ? envUrl : `${envUrl}/api`;
-  }
-  const host =
-    Platform.OS === 'android'
-      ? 'http://10.0.2.2:4000'
-      : 'http://127.0.0.1:4000';
-  return `${host}/api`;
 }
 
 export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
@@ -64,7 +52,8 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
     try {
       setIsSubmittingPassword(true);
       const token = await AsyncStorage.getItem('accessToken');
-      const endpoint = `${resolveApiBaseUrl()}/users/change-password`;
+      const baseUrl = CONFIG.API_URL.replace(/\/+$/, '');
+      const endpoint = `${baseUrl}/users/change-password`;
 
       const response = await fetch(endpoint, {
         method: 'PATCH',
@@ -72,6 +61,7 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
           'Content-Type': 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
+        credentials: 'include',
         body: JSON.stringify({ oldPassword, newPassword }),
       });
 
